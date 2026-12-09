@@ -1044,6 +1044,14 @@ fn is_resource_tracker(p: &sysinfo::Process) -> bool {
         .any(|c| c.to_string_lossy().contains("multiprocessing.resource_tracker"))
 }
 
+fn scheduler_process_snapshot() -> sysinfo::System {
+    sysinfo::System::new_with_specifics(
+        sysinfo::RefreshKind::nothing().with_processes(
+            sysinfo::ProcessRefreshKind::nothing().with_cmd(sysinfo::UpdateKind::OnlyIfNotSet),
+        ),
+    )
+}
+
 /// Count of the uvicorn process's alive, non-zombie, non-resource-tracker
 /// children — the pinned scheduler discriminator (evidence task-3). The
 /// uvicorn is `backend_pid` itself when EnableReload=false (func runs
@@ -1051,8 +1059,7 @@ fn is_resource_tracker(p: &sysinfo::Process) -> bool {
 /// EnableReload=true. Lock-free: reads only sysinfo; no backend lock held.
 /// A missing/dead process yields 0 (conservative — scheduler shown stopped).
 fn uvicorn_alive_child_count(backend_pid: u32, enable_reload: bool) -> usize {
-    let mut sys = sysinfo::System::new_all();
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let sys = scheduler_process_snapshot();
     let uvicorn_pid = if enable_reload {
         sys.processes()
             .values()
@@ -1268,8 +1275,7 @@ mod tests {
     }
 
     fn child_pids(pid: u32) -> Vec<u32> {
-        let mut sys = sysinfo::System::new_all();
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let sys = scheduler_process_snapshot();
         sys.processes()
             .values()
             .filter(|p| p.parent().map(|q| q.as_u32()) == Some(pid))
@@ -1287,6 +1293,39 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn scheduler_snapshot_reads_identity_without_system_metrics() {
+        let sys = scheduler_process_snapshot();
+        let process = sys
+            .process(sysinfo::Pid::from_u32(std::process::id()))
+            .unwrap();
+        assert!(process.parent().is_some());
+        assert!(!process.cmd().is_empty(), "resource-tracker filtering needs argv");
+        assert_ne!(process.status(), sysinfo::ProcessStatus::Zombie);
+        assert!(sys.cpus().is_empty(), "scheduler probes must not collect CPU metrics");
+        assert_eq!(sys.total_memory(), 0, "scheduler probes must not collect system memory");
+        assert!(process.environ().is_empty(), "scheduler probes do not need environment data");
+    }
+
+    #[test]
+    #[ignore = "local process-scan benchmark"]
+    fn scheduler_snapshot_benchmark() {
+        const ITERATIONS: u32 = 20;
+        let start = std::time::Instant::now();
+        for _ in 0..ITERATIONS {
+            let mut sys = sysinfo::System::new_all();
+            sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+            std::hint::black_box(sys);
+        }
+        let baseline = start.elapsed();
+        let start = std::time::Instant::now();
+        for _ in 0..ITERATIONS {
+            std::hint::black_box(scheduler_process_snapshot());
+        }
+        let optimized = start.elapsed();
+        println!("scheduler snapshot ({ITERATIONS} iterations): full={baseline:?}, targeted={optimized:?}, per-scan full={:?}, targeted={:?}", baseline / ITERATIONS, optimized / ITERATIONS);
     }
 
     #[test]
