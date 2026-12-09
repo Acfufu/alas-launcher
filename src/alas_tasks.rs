@@ -28,7 +28,9 @@
 
 use std::{
     cmp::Ordering,
+    mem::MaybeUninit,
     path::Path,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{anyhow, Result};
@@ -216,27 +218,39 @@ pub(crate) fn load_i18n(alas_dir: &Path, language: &str) -> serde_json::Value {
     parse_i18n(&content).unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()))
 }
 
-/// Local clock in the scheduler's string format, `"YYYY-MM-DD HH:MM:SS"`.
-///
-/// Produced by spawning `date +"%F %T"` (macOS provides it; this module is
-/// cfg-gated to macOS in main.rs, so win/linux are unaffected). No chrono
-/// dependency is worth adding for one timestamp.
-///
-/// On spawn failure this returns `Err` and the caller degrades the task
-/// section ([`crate::menu_model::poll_decision`]) — there is deliberately NO
-/// fallback timestamp: a fake far-future clock silently classifies every task
-/// as Waiting. The old "9999-12-31 23:59:59" sentinel hid exactly that bug
-/// (a failed clock made the whole menu read Waiting).
+/// Local clock in scheduler format (`"YYYY-MM-DD HH:MM:SS"`), converted in-process.
 pub fn now_str() -> Result<String> {
-    match std::process::Command::new("date").args(["+%F %T"]).output() {
-        Ok(out) if out.status.success() => {
-            Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-        }
-        other => {
-            warn!("`date +\"%F %T\"` failed ({other:?}); task section will degrade");
-            Err(anyhow!("`date +\"%F %T\"` failed"))
-        }
+    let result = (|| {
+        let elapsed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| anyhow!("system clock is before UNIX_EPOCH: {e}"))?;
+        let timestamp = nix::libc::time_t::try_from(elapsed.as_secs())
+            .map_err(|e| anyhow!("system clock is out of time_t range: {e}"))?;
+        let mut local = MaybeUninit::<nix::libc::tm>::uninit();
+        // SAFETY: Both pointers are valid; local is read only after localtime_r succeeds.
+        let local = unsafe {
+            if nix::libc::localtime_r(&timestamp, local.as_mut_ptr()).is_null() {
+                return Err(anyhow!(
+                    "localtime_r failed: {}",
+                    std::io::Error::last_os_error()
+                ));
+            }
+            local.assume_init()
+        };
+        Ok(format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            local.tm_year + 1900,
+            local.tm_mon + 1,
+            local.tm_mday,
+            local.tm_hour,
+            local.tm_min,
+            local.tm_sec,
+        ))
+    })();
+    if let Err(error) = &result {
+        warn!("local clock conversion failed ({error:#}); task section will degrade");
     }
+    result
 }
 
 #[cfg(test)]
@@ -295,6 +309,42 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn assert_clock_format(value: &str) {
+        assert_eq!(value.len(), 19, "unexpected clock format: {value:?}");
+        for (index, byte) in value.bytes().enumerate() {
+            match index {
+                4 | 7 => assert_eq!(byte, b'-'),
+                10 => assert_eq!(byte, b' '),
+                13 | 16 => assert_eq!(byte, b':'),
+                _ => assert!(byte.is_ascii_digit(), "unexpected clock format: {value:?}"),
+            }
+        }
+    }
+
+    fn date_now_str() -> String {
+        let output = std::process::Command::new("/bin/date")
+            .arg("+%F %T")
+            .output()
+            .expect("/bin/date must run");
+        assert!(output.status.success(), "/bin/date failed: {output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    fn run_clock_test_child(test_name: &str, env: &[(&str, &str)]) {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test_name, "--nocapture"])
+            .envs(env.iter().copied())
+            .output()
+            .expect("clock test child must run");
+        assert!(
+            output.status.success(),
+            "{test_name} child failed:\nstdout: {}\nstderr: {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
     }
 
     // ---- parse_i18n ------------------------------------------------------------
@@ -464,6 +514,68 @@ mod tests {
         // Before every task's NextRun → nothing Running, nothing Queued.
         let tasks = fetch_tasks(tmp.path(), "2026-08-09 00:00:00", "zh-CN").unwrap();
         assert!(tasks.iter().all(|t| t.status == TaskStatus::Waiting));
+    }
+
+    #[test]
+    fn now_str_without_path() {
+        const CHILD_MARKER: &str = "ALAS_TASKS_NOW_STR_WITHOUT_PATH_CHILD";
+        if std::env::var_os(CHILD_MARKER).is_some() {
+            assert_eq!(std::env::var("PATH").unwrap(), "");
+            let now = now_str().expect("now_str must succeed with an empty PATH");
+            assert_clock_format(&now);
+            return;
+        }
+        run_clock_test_child(
+            "alas_tasks::tests::now_str_without_path",
+            &[("PATH", ""), (CHILD_MARKER, "1")],
+        );
+    }
+
+    #[test]
+    fn now_str_matches_local_date() {
+        let before = date_now_str();
+        let now = now_str().expect("local clock must be available");
+        let after = date_now_str();
+        assert_clock_format(&now);
+        assert!(
+            before <= now && now <= after,
+            "local clock {now:?} is outside /bin/date interval [{before:?}, {after:?}]",
+        );
+
+        const CHILD_MARKER: &str = "ALAS_TASKS_NOW_STR_TIMEZONE_CHILD";
+        if std::env::var_os(CHILD_MARKER).is_none() {
+            for timezone in ["UTC0", "Asia/Kathmandu"] {
+                run_clock_test_child(
+                    "alas_tasks::tests::now_str_matches_local_date",
+                    &[("TZ", timezone), (CHILD_MARKER, "1")],
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "manual comparison of 100 /bin/date processes and in-process local clocks"]
+    fn now_str_perf() {
+        const ITERATIONS: u32 = 100;
+        let start = std::time::Instant::now();
+        for _ in 0..ITERATIONS {
+            std::hint::black_box(date_now_str());
+        }
+        let date_elapsed = start.elapsed();
+
+        let start = std::time::Instant::now();
+        for _ in 0..ITERATIONS {
+            std::hint::black_box(now_str().unwrap());
+        }
+        let now_elapsed = start.elapsed();
+        println!(
+            "/bin/date ({ITERATIONS} calls): total={date_elapsed:?}, mean={:?}",
+            date_elapsed / ITERATIONS,
+        );
+        println!(
+            "now_str ({ITERATIONS} calls): total={now_elapsed:?}, mean={:?}",
+            now_elapsed / ITERATIONS,
+        );
     }
 
     // ---- real payload (manual-QA channel) --------------------------------------------
