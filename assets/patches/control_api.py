@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from module.config.utils import alas_instance
@@ -145,9 +146,12 @@ async def launcher_notify(request: Request):
         return JSONResponse({"error": "invalid body"}, status_code=400)
     if not content:
         return JSONResponse({"error": "empty content"}, status_code=400)
-    from module.notify import handle_notify
+    def push():
+        from module.notify import handle_notify
 
-    pushed = handle_notify(_primary_onepush_config(), title=title, content=content)
+        return handle_notify(_primary_onepush_config(), title=title, content=content)
+
+    pushed = await run_in_threadpool(push)
     return JSONResponse({"ok": True, "pushed": pushed, "version": PROTOCOL_VERSION})
 
 

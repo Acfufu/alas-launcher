@@ -6,10 +6,10 @@
 //! Cross-platform (not macOS-gated): `update_restart.rs` also consumes the
 //! protocol handshake on every platform.
 
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use tracing::{info, warn};
@@ -71,6 +71,9 @@ impl std::fmt::Display for ApiError {
 impl std::error::Error for ApiError {}
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+// Header limit includes the terminating CRLFCRLF; body limit counts raw bytes.
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 fn request(port: u16, method: &str, path: &str) -> Result<Vec<u8>, ApiError> {
     request_with_body(port, method, path, "")
@@ -85,35 +88,165 @@ fn request_with_body(
     path: &str,
     body: &str,
 ) -> Result<Vec<u8>, ApiError> {
+    request_with_body_timeout(port, method, path, body, TIMEOUT)
+}
+
+fn request_with_body_timeout(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: &str,
+    timeout: Duration,
+) -> Result<Vec<u8>, ApiError> {
+    // Connect, every partial write, headers and body share one absolute budget.
+    let deadline = Instant::now() + timeout;
     let addr = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
-    let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(ApiError::Io)?;
-    stream
-        .set_read_timeout(Some(TIMEOUT))
-        .map_err(ApiError::Io)?;
-    stream
-        .set_write_timeout(Some(TIMEOUT))
+    let mut stream = TcpStream::connect_timeout(&addr, remaining_budget(deadline)?)
         .map_err(ApiError::Io)?;
     let req = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(req.as_bytes()).map_err(ApiError::Io)?;
-    let mut buf = Vec::new();
-    stream.read_to_end(&mut buf).map_err(ApiError::Io)?;
-    let text = String::from_utf8_lossy(&buf);
-    let (head, body) = text
-        .split_once("\r\n\r\n")
-        .ok_or_else(|| ApiError::Protocol("no header/body separator".into()))?;
-    let status: u16 = head
-        .split_whitespace()
-        .nth(1)
-        .and_then(|c| c.parse().ok())
-        .ok_or_else(|| ApiError::Protocol("malformed status line".into()))?;
-    match status {
-        200 => Ok(body.as_bytes().to_vec()),
-        401 => Err(ApiError::Locked),
-        other => Err(ApiError::Http(other)),
+    let mut pending = req.as_bytes();
+    while !pending.is_empty() {
+        stream.set_write_timeout(Some(remaining_budget(deadline)?)).map_err(ApiError::Io)?;
+        match stream.write(pending) {
+            Ok(0) => return Err(ApiError::Io(io::Error::new(
+                io::ErrorKind::WriteZero, "could not write control API request",
+            ))),
+            Ok(n) => pending = &pending[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(ApiError::Io(e)),
+        }
     }
+
+    let mut buf = Vec::new();
+    let mut chunk = [0; 4096];
+    let header_end = loop {
+        if buf.len() == MAX_HEADER_BYTES {
+            return Err(ApiError::Protocol("response headers exceed 16 KiB".into()));
+        }
+        let previous_len = buf.len();
+        let read_len = chunk.len().min(MAX_HEADER_BYTES - previous_len);
+        let n = read_before_deadline(&mut stream, &mut chunk[..read_len], deadline)?;
+        if n == 0 {
+            return Err(ApiError::Protocol("no header/body separator".into()));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        // Include the last three old bytes so a split separator is found,
+        // without rescanning the entire header on every one-byte drip.
+        let search_from = previous_len.saturating_sub(3);
+        if let Some(pos) = buf[search_from..].windows(4).position(|w| w == b"\r\n\r\n") {
+            break search_from + pos + 4;
+        }
+    };
+    let content_length = response_content_length(&buf[..header_end - 4])?;
+    // Keep any prefetched body in the same allocation. Only headers are UTF-8;
+    // serde_json must see the unmodified body bytes, including invalid UTF-8.
+    buf.drain(..header_end);
+    loop {
+        remaining_budget(deadline)?;
+        if let Some(length) = content_length {
+            if buf.len() >= length {
+                buf.truncate(length);
+                return Ok(buf);
+            }
+        }
+        // Without a length we need EOF. Probe at most one byte beyond the cap
+        // to distinguish an exactly-full body from overflow; never append it.
+        let read_len = chunk.len().min(content_length.unwrap_or(MAX_BODY_BYTES + 1) - buf.len());
+        let n = read_before_deadline(&mut stream, &mut chunk[..read_len], deadline)?;
+        if n == 0 {
+            return if content_length.is_some() {
+                Err(ApiError::Protocol("truncated Content-Length body".into()))
+            } else {
+                Ok(buf)
+            };
+        }
+        if buf.len() + n > MAX_BODY_BYTES {
+            return Err(ApiError::Protocol("response body exceeds 1 MiB".into()));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
+}
+
+fn remaining_budget(deadline: Instant) -> Result<Duration, ApiError> {
+    deadline.checked_duration_since(Instant::now())
+        .filter(|remaining| !remaining.is_zero())
+        .ok_or_else(|| ApiError::Io(io::Error::new(
+            io::ErrorKind::TimedOut, "control API request deadline exceeded",
+        )))
+}
+
+fn read_before_deadline(
+    stream: &mut TcpStream,
+    buf: &mut [u8],
+    deadline: Instant,
+) -> Result<usize, ApiError> {
+    loop {
+        stream.set_read_timeout(Some(remaining_budget(deadline)?)).map_err(ApiError::Io)?;
+        match stream.read(buf) {
+            Ok(n) => {
+                // OS timeout granularity can overshoot; late data is not success.
+                remaining_budget(deadline)?;
+                return Ok(n);
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(ApiError::Io(e)),
+        }
+    }
+}
+
+fn response_content_length(header: &[u8]) -> Result<Option<usize>, ApiError> {
+    let text = std::str::from_utf8(header)
+        .map_err(|_| ApiError::Protocol("response headers are not UTF-8".into()))?;
+    let mut lines = text.split("\r\n");
+    let mut status_line = lines.next().unwrap_or_default().splitn(3, ' ');
+    let version = status_line.next().unwrap_or_default();
+    let code = status_line.next().unwrap_or_default();
+    let status = if matches!(version, "HTTP/1.0" | "HTTP/1.1")
+        && code.len() == 3 && code.bytes().all(|b| b.is_ascii_digit())
+    {
+        code.parse::<u16>().ok().filter(|code| (100..=599).contains(code))
+    } else {
+        None
+    }.ok_or_else(|| ApiError::Protocol("malformed status line".into()))?;
+    match status {
+        200 => {}
+        401 => return Err(ApiError::Locked),
+        other => return Err(ApiError::Http(other)),
+    }
+
+    let mut content_length = None;
+    for line in lines {
+        let (name, value) = line.split_once(':')
+            .ok_or_else(|| ApiError::Protocol("malformed response header".into()))?;
+        // Do not silently overlook framing fields with malformed names.
+        if name.is_empty() || !name.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)
+        }) || value.bytes().any(|b| (b < b' ' && b != b'\t') || b == 127) {
+            return Err(ApiError::Protocol("malformed response header".into()));
+        }
+        if name.eq_ignore_ascii_case("Transfer-Encoding") {
+            // Patched JSONResponse endpoints use Content-Length, never chunked.
+            return Err(ApiError::Protocol("unsupported Transfer-Encoding".into()));
+        }
+        if name.eq_ignore_ascii_case("Content-Length") {
+            let value = value.trim_matches([' ', '\t']);
+            if content_length.is_some() || value.is_empty()
+                || !value.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err(ApiError::Protocol("invalid or duplicate Content-Length".into()));
+            }
+            let length = value.parse::<usize>()
+                .map_err(|_| ApiError::Protocol("invalid Content-Length".into()))?;
+            if length > MAX_BODY_BYTES {
+                return Err(ApiError::Protocol("response body exceeds 1 MiB".into()));
+            }
+            content_length = Some(length);
+        }
+    }
+    Ok(content_length)
 }
 
 fn parse_instance(body: &[u8]) -> Result<InstanceState, ApiError> {
@@ -178,7 +311,276 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
     use std::thread;
+    use std::time::Instant;
+
+    const HEADER_LIMIT: usize = 16 * 1024;
+    const BODY_LIMIT: usize = 1024 * 1024;
+
+    /// All new servers are bounded and joined before the caller asserts, even
+    /// when the old client waits for EOF or a test unwinds. The stop channel
+    /// interrupts both drip delays and deliberately held-open connections.
+    fn exchange(
+        timeout: Duration,
+        serve: impl FnOnce(&mut TcpStream, Receiver<()>) + Send,
+    ) -> (Result<Vec<u8>, ApiError>, Duration) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (stop, stopped) = mpsc::channel();
+        thread::scope(|scope| {
+            let server = scope.spawn(move || {
+                let accept_deadline = Instant::now() + Duration::from_secs(2);
+                let mut sock = loop {
+                    match listener.accept() {
+                        Ok((sock, _)) => break sock,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            if Instant::now() >= accept_deadline
+                                || !matches!(
+                                    stopped.recv_timeout(Duration::from_millis(5)),
+                                    Err(RecvTimeoutError::Timeout)
+                                )
+                            {
+                                return;
+                            }
+                        }
+                        Err(e) => panic!("mock accept: {e}"),
+                    }
+                };
+                // macOS accepted sockets inherit the listener's O_NONBLOCK.
+                sock.set_nonblocking(false).unwrap();
+                sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                sock.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0; 1024];
+                while request.len() < HEADER_LIMIT {
+                    let Ok(n) = sock.read(&mut chunk) else { return };
+                    if n == 0 {
+                        return;
+                    }
+                    request.extend_from_slice(&chunk[..n]);
+                    if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                        serve(&mut sock, stopped);
+                        return;
+                    }
+                }
+            });
+            let start = Instant::now();
+            let result = request_with_body_timeout(port, "GET", "/test", "", timeout);
+            let elapsed = start.elapsed();
+            let _ = stop.send(());
+            server.join().unwrap();
+            (result, elapsed)
+        })
+    }
+
+    fn response_bytes(response: &[u8]) -> Result<Vec<u8>, ApiError> {
+        exchange(Duration::from_secs(1), |sock, _| {
+            let _ = sock.write_all(response);
+        }).0
+    }
+
+    fn assert_protocol_error(result: Result<Vec<u8>, ApiError>) {
+        assert!(matches!(result, Err(ApiError::Protocol(_))), "{result:?}");
+    }
+
+    fn assert_rejected_while_open(response: &[u8]) {
+        let (result, _) = exchange(Duration::from_millis(500), |sock, stopped| {
+            let _ = sock.write_all(response);
+            let _ = stopped.recv_timeout(Duration::from_secs(2));
+        });
+        // An EOF-only size check would time out instead of rejecting now.
+        assert_protocol_error(result);
+    }
+
+    #[test]
+    fn canned_content_lengths_match_bytes() {
+        for response in [OK_INSTANCES, LOCKED, OK_PROTOCOL, BAD_PROTOCOL] {
+            let (head, body) = response.split_once("\r\n\r\n").unwrap();
+            let length: usize = head.lines()
+                .find_map(|line| line.strip_prefix("Content-Length: "))
+                .unwrap().parse().unwrap();
+            assert_eq!(length, body.len(), "{response}");
+        }
+    }
+
+    #[test]
+    fn total_deadline_expires_during_header_and_body_drips() {
+        for prefix in [
+            &b"HTTP/1.1 200 OK\r\nX-Padding: "[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n"[..],
+        ] {
+            let (result, elapsed) = exchange(Duration::from_millis(200), |sock, stopped| {
+                if sock.write_all(prefix).is_err() {
+                    return;
+                }
+                // 30ms between bytes is below the old per-read 200ms timeout,
+                // but the finite 600ms response exceeds the entire budget.
+                for _ in 0..20 {
+                    if sock.write_all(b" ").is_err()
+                        || !matches!(
+                            stopped.recv_timeout(Duration::from_millis(30)),
+                            Err(RecvTimeoutError::Timeout)
+                        )
+                    {
+                        return;
+                    }
+                }
+                if !prefix.ends_with(b"\r\n\r\n") {
+                    let _ = sock.write_all(b"\r\n\r\n{}");
+                }
+            });
+            assert!(matches!(result, Err(ApiError::Io(ref e)) if matches!(
+                e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            )), "drip must exhaust the total budget: {result:?} after {elapsed:?}");
+            assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");
+        }
+    }
+
+    #[test]
+    fn oversized_headers_are_rejected_before_eof() {
+        let mut response = b"HTTP/1.1 200 OK\r\nX-Padding: ".to_vec();
+        response.resize(HEADER_LIMIT + 1, b'x');
+        assert_rejected_while_open(&response);
+    }
+
+    #[test]
+    fn oversized_content_length_is_rejected_without_reading_body() {
+        let response = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", BODY_LIMIT + 1);
+        assert_rejected_while_open(response.as_bytes());
+    }
+
+    #[test]
+    fn oversized_close_delimited_body_is_rejected_before_eof() {
+        let mut response = b"HTTP/1.0 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        response.resize(response.len() + BODY_LIMIT + 1, b'x');
+        assert_rejected_while_open(&response);
+    }
+
+    #[test]
+    fn segmented_headers_and_utf8_body_succeed() {
+        let body = "{\"name\":\"模拟器\",\"state\":1}";
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()
+        );
+        let (result, _) = exchange(Duration::from_secs(2), |sock, stopped| {
+            for byte in response.as_bytes() {
+                if sock.write_all(&[*byte]).is_err()
+                    || !matches!(
+                        stopped.recv_timeout(Duration::from_millis(1)),
+                        Err(RecvTimeoutError::Timeout)
+                    )
+                {
+                    return;
+                }
+            }
+        });
+        let bytes = result.unwrap();
+        assert_eq!(bytes, body.as_bytes());
+        assert_eq!(parse_instance(&bytes).unwrap().name, "模拟器");
+    }
+
+    #[test]
+    fn invalid_utf8_json_is_not_lossily_repaired() {
+        let body = b"{\"name\":\"al\xffas\",\"state\":1}";
+        let mut response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len()
+        ).into_bytes();
+        response.extend_from_slice(body);
+        let bytes = response_bytes(&response).unwrap();
+        assert!(matches!(parse_instance(&bytes), Err(ApiError::Protocol(_))));
+        assert_eq!(bytes, body);
+    }
+
+    #[test]
+    fn truncated_content_length_is_rejected() {
+        assert_protocol_error(response_bytes(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{}"));
+    }
+
+    #[test]
+    fn content_length_returns_without_waiting_for_keepalive_eof() {
+        for body in ["", "{}"] {
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncOnTeNt-LeNgTh: {}\r\nConnection: keep-alive\r\n\r\n{body}",
+                body.len()
+            );
+            let (result, elapsed) = exchange(Duration::from_millis(200), |sock, stopped| {
+                let _ = sock.write_all(response.as_bytes());
+                let _ = stopped.recv_timeout(Duration::from_secs(2));
+            });
+            assert_eq!(result.unwrap(), body.as_bytes());
+            assert!(elapsed < Duration::from_millis(200), "{elapsed:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_status_lines_are_rejected() {
+        for status in [
+            "HTTP/2 200 OK", "garbage 200 OK", "HTTP/1.1 20 OK",
+            "HTTP/1.1 2000 OK", "HTTP/1.1 +200 OK", "HTTP/1.1 20x OK",
+            "HTTP/1.1 099 Invalid", "HTTP/1.1 600 Invalid",
+        ] {
+            assert_protocol_error(response_bytes(format!("{status}\r\n\r\n{{}}").as_bytes()));
+        }
+    }
+
+    #[test]
+    fn invalid_or_duplicate_content_lengths_are_rejected() {
+        for length in ["", "abc", "-1", "+2", "2,2", "999999999999999999999999",
+            "2\r\nContent-Length: 3"]
+        {
+            assert_protocol_error(response_bytes(format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n{{}}"
+            ).as_bytes()));
+        }
+    }
+
+    #[test]
+    fn unsupported_transfer_encodings_are_protocol_errors() {
+        for encoding in ["chunked", "gzip", "identity", ""] {
+            assert_protocol_error(response_bytes(format!(
+                "HTTP/1.1 200 OK\r\ntRaNsFeR-EnCoDiNg: {encoding}\r\nContent-Length: 2\r\n\r\n{{}}"
+            ).as_bytes()));
+        }
+    }
+
+    #[test]
+    fn invalid_utf8_headers_are_rejected() {
+        assert_protocol_error(response_bytes(b"HTTP/1.1 200 OK\r\nX-Test: \xff\r\n\r\n{}"));
+    }
+
+    #[test]
+    fn missing_header_separator_is_rejected() {
+        assert_protocol_error(response_bytes(b"HTTP/1.1 200 OK\r\nContent-Length: 2"));
+    }
+
+    #[test]
+    fn non_200_status_is_preserved() {
+        assert!(matches!(
+            response_bytes(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 2\r\n\r\n{}"),
+            Err(ApiError::Http(503))
+        ));
+    }
+
+    #[test]
+    fn exact_header_limit_is_allowed() {
+        let mut response = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Padding: ".to_vec();
+        response.resize(HEADER_LIMIT - 4, b'x');
+        response.extend_from_slice(b"\r\n\r\n{}");
+        assert_eq!(response_bytes(&response).unwrap(), b"{}");
+    }
+
+    #[test]
+    fn exact_body_limit_is_allowed_with_length_or_eof() {
+        for framing in [format!("Content-Length: {BODY_LIMIT}\r\n"), String::new()] {
+            let mut response = format!("HTTP/1.0 200 OK\r\n{framing}\r\n").into_bytes();
+            response.resize(response.len() + BODY_LIMIT, b'x');
+            let body = response_bytes(&response).unwrap();
+            assert_eq!(body.len(), BODY_LIMIT, "framing: {framing:?}");
+            assert!(body.iter().all(|&byte| byte == b'x'));
+        }
+    }
 
     /// Serve ONE canned HTTP response, capture the request line, then close.
     fn mock_server(response: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
@@ -198,8 +600,8 @@ mod tests {
 
     const OK_INSTANCES: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 27\r\n\r\n[{\"name\":\"alas\",\"state\":1}]";
     const LOCKED: &str = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 18\r\n\r\n{\"error\":\"locked\"}";
-    const OK_PROTOCOL: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"version\":3}";
-    const BAD_PROTOCOL: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"version\":1}";
+    const OK_PROTOCOL: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\n\r\n{\"version\":3}";
+    const BAD_PROTOCOL: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\n\r\n{\"version\":1}";
 
     #[test]
     fn instances_parses_json_array() {
