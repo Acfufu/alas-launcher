@@ -51,25 +51,16 @@ pub(crate) fn prune_plan(
     retention_days: u64,
     size_limit_gb: f64,
 ) -> Vec<CleanupEntry> {
-    // Age pass: partition — over-retention entries are deleted immediately.
-    let mut kept: Vec<CleanupEntry> = Vec::new();
-    let mut deleted: Vec<CleanupEntry> = entries
+    let (mut deleted, mut kept): (Vec<_>, Vec<_>) = entries
         .into_iter()
-        .filter(|e| {
-            let expired = retention_days != 0 && e.days_old > retention_days;
-            if !expired {
-                kept.push(e.clone());
-            }
-            expired
-        })
-        .collect();
+        .partition(|e| retention_days != 0 && e.days_old > retention_days);
     if size_limit_gb > 0.0 {
-        // Victim order (out the door first): oldest, ties broken
-        // alphabetically — i.e. sort kept ascending-by-age with reversed path
-        // tie-break, so `pop()` yields the deletion order above.
-        kept.sort_by(|a, b| a.days_old.cmp(&b.days_old).then(b.rel_path.cmp(&a.rel_path)));
         let limit_bytes = size_limit_gb * 1024.0 * 1024.0 * 1024.0;
         let mut total: f64 = kept.iter().map(|e| e.size_bytes as f64).sum();
+        if total <= limit_bytes {
+            return deleted;
+        }
+        kept.sort_by(|a, b| a.days_old.cmp(&b.days_old).then(b.rel_path.cmp(&a.rel_path)));
         while total > limit_bytes {
             let Some(victim) = kept.pop() else {
                 break;
@@ -96,7 +87,14 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 /// Parse `YYYY-MM-DD` (10 chars) at the start of a name → civil-day number.
 fn civil_days_from_prefix(name: &str) -> Option<i64> {
     let bytes = name.as_bytes();
-    if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    if bytes.len() < 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[..10]
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
         return None;
     }
     let digits: Option<[i64; 3]> = Some([
@@ -105,7 +103,14 @@ fn civil_days_from_prefix(name: &str) -> Option<i64> {
         name[8..10].parse().ok()?,
     ]);
     let [y, m, d] = digits?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let month_days = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return None,
+    };
+    if !(1..=month_days).contains(&d) {
         return None;
     }
     Some(days_from_civil(y, m, d))
@@ -187,7 +192,14 @@ fn scan_entries(log_root: &Path, today: i64) -> Vec<CleanupEntry> {
                     is_dir: true,
                 });
             }
-        } else if let Some(days_old) = days_old_from_prefix(&name, today) {
+        } else if meta.is_file()
+            && name.get(10..).is_some_and(|suffix| {
+                suffix.starts_with('_') && suffix.ends_with(".txt") && suffix.len() > 5
+            })
+        {
+            let Some(days_old) = days_old_from_prefix(&name, today) else {
+                continue;
+            };
             entries.push(CleanupEntry {
                 rel_path: name,
                 days_old,
@@ -202,7 +214,7 @@ fn scan_entries(log_root: &Path, today: i64) -> Vec<CleanupEntry> {
 /// One enforcement pass over `log_root` (absolute in tests, `./log` in
 /// production). Returns (deleted count, freed bytes).
 pub(crate) fn run_once(log_root: &Path, settings: &ShellSettings, now: SystemTime) -> (usize, u64) {
-    if !log_root.exists() {
+    if settings.log_retention_days == 0 && settings.log_size_limit_gb == 0.0 {
         return (0, 0);
     }
     let today = today_civil_days(now);
@@ -305,6 +317,12 @@ mod tests {
     }
 
     #[test]
+    fn size_pass_preserves_entries_within_budget() {
+        let entries = vec![entry("kept.txt", 1, 1024, false), entry("old.txt", 30, 1, false)];
+        assert_eq!(prune_plan(entries, 14, 1.0), vec![entry("old.txt", 30, 1, false)]);
+    }
+
+    #[test]
     fn size_pass_tie_breaks_by_path_deterministically() {
         let gb = 1024.0 * 1024.0 * 1024.0;
         let entries = vec![
@@ -349,6 +367,22 @@ mod tests {
     }
 
     #[test]
+    fn prefix_parsing_rejects_unicode_and_invalid_calendar_dates() {
+        for name in [
+            "2026-01-界.txt",
+            "2026-01-é.txt",
+            "2026-02-29_alas.txt",
+            "2026-04-31_alas.txt",
+            "+026-01-01_alas.txt",
+        ] {
+            assert_eq!(civil_days_from_prefix(name), None, "invalid date: {name}");
+        }
+        assert!(civil_days_from_prefix("2024-02-29_alas.txt").is_some());
+        assert!(civil_days_from_prefix("2000-02-29_alas.txt").is_some());
+        assert!(civil_days_from_prefix("1900-02-29_alas.txt").is_none());
+    }
+
+    #[test]
     fn days_old_never_negative_on_clock_skew() {
         // A future-dated file must not underflow u64 — it just reads age 0
         // (try_into on negative fails → entry skipped as undatable, fine).
@@ -372,6 +406,16 @@ mod tests {
         mk("2026-09-01_alas.txt", "old day log");
         mk("2099-01-01_alas.txt", "future log stays");
         mk("notadate.txt", "never touched");
+        let unrelated = [
+            "2026-09-01_backup.zip",
+            "2026-09-01_notes.json",
+            "2026-09-01.txt",
+            "2026-09-01_.txt",
+            "2026-09-01notes.txt",
+        ];
+        for name in unrelated {
+            mk(name, "not a day log");
+        }
         mk("error/1111/2026-09-01_01-02-03-4.png", "x");
         mk("error/2222/2099-01-01_01-02-03-4.png", "x");
         let settings = ShellSettings {
@@ -381,7 +425,17 @@ mod tests {
         };
         // "today" = 2026-10-28: the 09-01 pair is >14d old, 2099 pair stays.
         let now = UNIX_EPOCH + Duration::from_secs(days_from_civil(2026, 10, 28) as u64 * 86_400);
+        let disabled = ShellSettings {
+            log_retention_days: 0,
+            log_size_limit_gb: 0.0,
+            ..Default::default()
+        };
+        assert_eq!(run_once(&root, &disabled, now), (0, 0));
+        assert!(root.join("2026-09-01_alas.txt").exists());
         let (deleted, _) = run_once(&root, &settings, now);
+        for name in unrelated {
+            assert!(root.join(name).exists(), "cleanup must preserve unrelated file {name}");
+        }
         assert_eq!(deleted, 2, "one txt + one error dir");
         assert!(!root.join("2026-09-01_alas.txt").exists());
         assert!(!root.join("error/1111").exists());
