@@ -1,0 +1,122 @@
+diff --git a/module/handler/assets.py b/module/handler/assets.py
+index 933ec5df..d3a41f70 100644
+--- a/module/handler/assets.py
++++ b/module/handler/assets.py
+@@ -86,6 +86,8 @@ MOB_MOVE_CANCEL = Button(area={'cn': (1162, 646, 1220, 674), 'en': (1112, 646, 1
+ MOB_MOVE_ENTER = Button(area={'cn': (1102, 504, 1157, 578), 'en': (1102, 504, 1157, 578), 'jp': (1102, 504, 1157, 578), 'tw': (1102, 504, 1157, 578)}, color={'cn': (122, 124, 131), 'en': (122, 124, 131), 'jp': (122, 124, 131), 'tw': (122, 124, 131)}, button={'cn': (1102, 504, 1157, 578), 'en': (1102, 504, 1157, 578), 'jp': (1102, 504, 1157, 578), 'tw': (1102, 504, 1157, 578)}, file={'cn': './assets/cn/handler/MOB_MOVE_ENTER.png', 'en': './assets/cn/handler/MOB_MOVE_ENTER.png', 'jp': './assets/cn/handler/MOB_MOVE_ENTER.png', 'tw': './assets/cn/handler/MOB_MOVE_ENTER.png'})
+ MONTHLY_PASS_NOTICE = Button(area={'cn': (554, 505, 726, 561), 'en': (554, 505, 726, 561), 'jp': (554, 505, 726, 561), 'tw': (554, 505, 726, 561)}, color={'cn': (109, 153, 208), 'en': (98, 144, 202), 'jp': (92, 140, 199), 'tw': (109, 153, 208)}, button={'cn': (872, 152, 939, 196), 'en': (872, 152, 939, 196), 'jp': (872, 152, 939, 196), 'tw': (872, 152, 939, 196)}, file={'cn': './assets/cn/handler/MONTHLY_PASS_NOTICE.png', 'en': './assets/en/handler/MONTHLY_PASS_NOTICE.png', 'jp': './assets/jp/handler/MONTHLY_PASS_NOTICE.png', 'tw': './assets/cn/handler/MONTHLY_PASS_NOTICE.png'})
+ MYSTERY_ITEM = Button(area={'cn': (589, 294, 691, 427), 'en': (589, 294, 691, 427), 'jp': (589, 294, 691, 427), 'tw': (589, 294, 691, 427)}, color={'cn': (144, 127, 83), 'en': (144, 127, 83), 'jp': (144, 127, 83), 'tw': (144, 127, 83)}, button={'cn': (588, 478, 698, 496), 'en': (588, 478, 698, 496), 'jp': (588, 478, 698, 496), 'tw': (588, 478, 698, 496)}, file={'cn': './assets/cn/handler/MYSTERY_ITEM.png', 'en': './assets/cn/handler/MYSTERY_ITEM.png', 'jp': './assets/cn/handler/MYSTERY_ITEM.png', 'tw': './assets/cn/handler/MYSTERY_ITEM.png'})
++NETWORK_DOWN_CHECK = Button(area=(351, 171, 852, 218), color=(86, 121, 175), button=(351, 171, 852, 218), file='./assets/cn/handler/NETWORK_DOWN_CHECK.png')
++NETWORK_DOWN_CONFIRM = Button(area=(703, 482, 877, 540), color=(96, 143, 200), button=(703, 482, 877, 540), file='./assets/cn/handler/NETWORK_DOWN_CONFIRM.png')
+ OPENGL_WARNING_POPUP = Button(area={'cn': (523, 318, 612, 341), 'en': (523, 318, 612, 341), 'jp': (523, 318, 612, 341), 'tw': (523, 318, 612, 341)}, color={'cn': (136, 145, 151), 'en': (136, 145, 151), 'jp': (136, 145, 151), 'tw': (136, 145, 151)}, button={'cn': (523, 318, 612, 341), 'en': (523, 318, 612, 341), 'jp': (523, 318, 612, 341), 'tw': (523, 318, 612, 341)}, file={'cn': './assets/cn/handler/OPENGL_WARNING_POPUP.png', 'en': './assets/cn/handler/OPENGL_WARNING_POPUP.png', 'jp': './assets/cn/handler/OPENGL_WARNING_POPUP.png', 'tw': './assets/cn/handler/OPENGL_WARNING_POPUP.png'})
+ POPUP_CANCEL = Button(area={'cn': (453, 506, 525, 536), 'en': (407, 485, 574, 535), 'jp': (455, 515, 521, 546), 'tw': (454, 495, 525, 526)}, color={'cn': (196, 198, 199), 'en': (168, 169, 171), 'jp': (181, 183, 184), 'tw': (195, 196, 197)}, button={'cn': (453, 506, 525, 536), 'en': (407, 485, 574, 535), 'jp': (455, 515, 521, 546), 'tw': (454, 495, 525, 526)}, file={'cn': './assets/cn/handler/POPUP_CANCEL.png', 'en': './assets/en/handler/POPUP_CANCEL.gif', 'jp': './assets/jp/handler/POPUP_CANCEL.png', 'tw': './assets/tw/handler/POPUP_CANCEL.png'})
+ POPUP_CONFIRM = Button(area={'cn': (754, 502, 825, 532), 'en': (707, 487, 874, 537), 'jp': (754, 518, 826, 547), 'tw': (754, 495, 825, 525)}, color={'cn': (153, 183, 222), 'en': (105, 151, 207), 'jp': (139, 172, 215), 'tw': (147, 178, 218)}, button={'cn': (754, 502, 825, 532), 'en': (707, 487, 874, 537), 'jp': (754, 518, 826, 547), 'tw': (754, 495, 825, 525)}, file={'cn': './assets/cn/handler/POPUP_CONFIRM.png', 'en': './assets/en/handler/POPUP_CONFIRM.gif', 'jp': './assets/jp/handler/POPUP_CONFIRM.png', 'tw': './assets/tw/handler/POPUP_CONFIRM.png'})
+diff --git a/module/island/assets.py b/module/island/assets.py
+index 161e612f..162319ad 100644
+--- a/module/island/assets.py
++++ b/module/island/assets.py
+@@ -6,6 +6,8 @@ from module.base.template import Template
+ 
+ ISLAND_BUSINESS_EVENT_POPUP = Button(area={'cn': (593, 388, 604, 400), 'en': (562, 388, 574, 400), 'jp': (593, 388, 604, 400), 'tw': (593, 388, 604, 400)}, color={'cn': (92, 152, 110), 'en': (94, 157, 112), 'jp': (92, 152, 110), 'tw': (92, 152, 110)}, button={'cn': (593, 388, 604, 400), 'en': (562, 388, 574, 400), 'jp': (593, 388, 604, 400), 'tw': (593, 388, 604, 400)}, file={'cn': './assets/cn/island/ISLAND_BUSINESS_EVENT_POPUP.png', 'en': './assets/en/island/ISLAND_BUSINESS_EVENT_POPUP.png', 'jp': './assets/cn/island/ISLAND_BUSINESS_EVENT_POPUP.png', 'tw': './assets/cn/island/ISLAND_BUSINESS_EVENT_POPUP.png'})
+ ISLAND_BUSINESS_EVENT_POPUP_CANCEL = Button(area={'cn': (491, 633, 538, 656), 'en': (483, 637, 546, 652), 'jp': (492, 634, 536, 657), 'tw': (497, 636, 532, 653)}, color={'cn': (107, 107, 106), 'en': (141, 141, 141), 'jp': (97, 97, 97), 'tw': (134, 134, 134)}, button={'cn': (491, 633, 538, 656), 'en': (483, 637, 546, 652), 'jp': (492, 634, 536, 657), 'tw': (497, 636, 532, 653)}, file={'cn': './assets/cn/island/ISLAND_BUSINESS_EVENT_POPUP_CANCEL.png', 'en': './assets/en/island/ISLAND_BUSINESS_EVENT_POPUP_CANCEL.png', 'jp': './assets/jp/island/ISLAND_BUSINESS_EVENT_POPUP_CANCEL.png', 'tw': './assets/tw/island/ISLAND_BUSINESS_EVENT_POPUP_CANCEL.png'})
++ISLAND_BUY_SUCCESS_CHECK = Button(area=(500, 168, 804, 264), color=(202, 201, 198), button=(500, 168, 804, 264), file='./assets/cn/island/ISLAND_BUY_SUCCESS_CHECK.png')
++ISLAND_BUY_SUCCESS_CLOSE = Button(area=(560, 560, 720, 680), color=(113, 109, 105), button=(560, 560, 720, 680), file='./assets/cn/island/ISLAND_BUY_SUCCESS_CLOSE.png')
+ ISLAND_CLICK_SAFE_AREA = Button(area={'cn': (596, 687, 680, 720), 'en': (596, 687, 680, 720), 'jp': (596, 687, 680, 720), 'tw': (596, 687, 680, 720)}, color={'cn': (255, 255, 255), 'en': (255, 255, 255), 'jp': (255, 255, 255), 'tw': (255, 255, 255)}, button={'cn': (596, 687, 680, 720), 'en': (596, 687, 680, 720), 'jp': (596, 687, 680, 720), 'tw': (596, 687, 680, 720)}, file={'cn': './assets/cn/island/ISLAND_CLICK_SAFE_AREA.png', 'en': './assets/cn/island/ISLAND_CLICK_SAFE_AREA.png', 'jp': './assets/cn/island/ISLAND_CLICK_SAFE_AREA.png', 'tw': './assets/cn/island/ISLAND_CLICK_SAFE_AREA.png'})
+ ISLAND_COLLECT_LOCATION_1 = Button(area={'cn': (431, 216, 608, 466), 'en': (431, 216, 608, 466), 'jp': (431, 216, 608, 466), 'tw': (431, 216, 608, 466)}, color={'cn': (156, 186, 138), 'en': (156, 186, 138), 'jp': (156, 186, 138), 'tw': (156, 186, 138)}, button={'cn': (431, 216, 608, 466), 'en': (431, 216, 608, 466), 'jp': (431, 216, 608, 466), 'tw': (431, 216, 608, 466)}, file={'cn': './assets/cn/island/ISLAND_COLLECT_LOCATION_1.png', 'en': './assets/cn/island/ISLAND_COLLECT_LOCATION_1.png', 'jp': './assets/cn/island/ISLAND_COLLECT_LOCATION_1.png', 'tw': './assets/cn/island/ISLAND_COLLECT_LOCATION_1.png'})
+ ISLAND_COLLECT_LOCATION_2 = Button(area={'cn': (672, 216, 849, 466), 'en': (672, 216, 849, 466), 'jp': (672, 216, 849, 466), 'tw': (672, 216, 849, 466)}, color={'cn': (174, 185, 184), 'en': (174, 185, 184), 'jp': (174, 185, 184), 'tw': (174, 185, 184)}, button={'cn': (672, 216, 849, 466), 'en': (672, 216, 849, 466), 'jp': (672, 216, 849, 466), 'tw': (672, 216, 849, 466)}, file={'cn': './assets/cn/island/ISLAND_COLLECT_LOCATION_2.png', 'en': './assets/cn/island/ISLAND_COLLECT_LOCATION_2.png', 'jp': './assets/cn/island/ISLAND_COLLECT_LOCATION_2.png', 'tw': './assets/cn/island/ISLAND_COLLECT_LOCATION_2.png'})
+@@ -25,6 +27,7 @@ ISLAND_FREEBIE_UNAVAILABLE = Button(area={'cn': (36, 631, 88, 683), 'en': (36, 6
+ ISLAND_LEVEL_UP = Button(area={'cn': (616, 339, 662, 377), 'en': (616, 339, 662, 377), 'jp': (616, 339, 662, 377), 'tw': (616, 339, 662, 377)}, color={'cn': (186, 213, 226), 'en': (186, 213, 226), 'jp': (186, 213, 226), 'tw': (186, 213, 226)}, button={'cn': (616, 339, 662, 377), 'en': (616, 339, 662, 377), 'jp': (616, 339, 662, 377), 'tw': (616, 339, 662, 377)}, file={'cn': './assets/cn/island/ISLAND_LEVEL_UP.png', 'en': './assets/cn/island/ISLAND_LEVEL_UP.png', 'jp': './assets/cn/island/ISLAND_LEVEL_UP.png', 'tw': './assets/cn/island/ISLAND_LEVEL_UP.png'})
+ ISLAND_ORDER_ACCEPT = Button(area={'cn': (1115, 638, 1169, 667), 'en': (1100, 641, 1185, 666), 'jp': (1115, 639, 1169, 665), 'tw': (1115, 638, 1169, 667)}, color={'cn': (93, 201, 255), 'en': (127, 212, 255), 'jp': (103, 204, 255), 'tw': (93, 201, 255)}, button={'cn': (1115, 638, 1169, 667), 'en': (1100, 641, 1185, 666), 'jp': (1115, 639, 1169, 665), 'tw': (1115, 638, 1169, 667)}, file={'cn': './assets/cn/island/ISLAND_ORDER_ACCEPT.png', 'en': './assets/en/island/ISLAND_ORDER_ACCEPT.png', 'jp': './assets/jp/island/ISLAND_ORDER_ACCEPT.png', 'tw': './assets/cn/island/ISLAND_ORDER_ACCEPT.png'})
+ ISLAND_ORDER_ACCEPT_URGENT = Button(area={'cn': (1023, 638, 1075, 667), 'en': (1007, 641, 1092, 666), 'jp': (1022, 638, 1076, 667), 'tw': (1023, 638, 1075, 667)}, color={'cn': (94, 201, 255), 'en': (127, 212, 255), 'jp': (98, 202, 255), 'tw': (94, 201, 255)}, button={'cn': (1023, 638, 1075, 667), 'en': (1007, 641, 1092, 666), 'jp': (1022, 638, 1076, 667), 'tw': (1023, 638, 1075, 667)}, file={'cn': './assets/cn/island/ISLAND_ORDER_ACCEPT_URGENT.png', 'en': './assets/en/island/ISLAND_ORDER_ACCEPT_URGENT.png', 'jp': './assets/jp/island/ISLAND_ORDER_ACCEPT_URGENT.png', 'tw': './assets/cn/island/ISLAND_ORDER_ACCEPT_URGENT.png'})
++ISLAND_CULTIVATING_PLAN_CHECK = Button(area=(850, 530, 1103, 595), color=(101, 210, 246), button=(850, 530, 1103, 595), file='./assets/cn/island/ISLAND_CULTIVATING_PLAN_CHECK.png')
+ ISLAND_ORDER_BACKGROUND = Button(area={'cn': (988, 394, 1108, 516), 'en': (988, 394, 1108, 516), 'jp': (988, 394, 1108, 516), 'tw': (988, 394, 1108, 516)}, color={'cn': (138, 171, 184), 'en': (138, 171, 184), 'jp': (138, 171, 184), 'tw': (138, 171, 184)}, button={'cn': (988, 394, 1108, 516), 'en': (988, 394, 1108, 516), 'jp': (988, 394, 1108, 516), 'tw': (988, 394, 1108, 516)}, file={'cn': './assets/cn/island/ISLAND_ORDER_BACKGROUND.png', 'en': './assets/cn/island/ISLAND_ORDER_BACKGROUND.png', 'jp': './assets/cn/island/ISLAND_ORDER_BACKGROUND.png', 'tw': './assets/cn/island/ISLAND_ORDER_BACKGROUND.png'})
+ ISLAND_ORDER_COOLDOWN_REMAIN_TIME = Button(area={'cn': (989, 427, 1101, 473), 'en': (989, 427, 1101, 473), 'jp': (989, 427, 1101, 473), 'tw': (989, 427, 1101, 473)}, color={'cn': (216, 216, 217), 'en': (216, 216, 217), 'jp': (216, 216, 217), 'tw': (216, 216, 217)}, button={'cn': (989, 427, 1101, 473), 'en': (989, 427, 1101, 473), 'jp': (989, 427, 1101, 473), 'tw': (989, 427, 1101, 473)}, file={'cn': './assets/cn/island/ISLAND_ORDER_COOLDOWN_REMAIN_TIME.png', 'en': './assets/cn/island/ISLAND_ORDER_COOLDOWN_REMAIN_TIME.png', 'jp': './assets/cn/island/ISLAND_ORDER_COOLDOWN_REMAIN_TIME.png', 'tw': './assets/cn/island/ISLAND_ORDER_COOLDOWN_REMAIN_TIME.png'})
+ ISLAND_ORDER_COOLDOWN_SPEED_UP = Button(area={'cn': (1023, 638, 1077, 666), 'en': (989, 640, 1113, 668), 'jp': (1023, 638, 1078, 667), 'tw': (1023, 638, 1077, 666)}, color={'cn': (107, 205, 255), 'en': (119, 210, 255), 'jp': (110, 206, 255), 'tw': (107, 205, 255)}, button={'cn': (1023, 638, 1077, 666), 'en': (989, 640, 1113, 668), 'jp': (1023, 638, 1078, 667), 'tw': (1023, 638, 1077, 666)}, file={'cn': './assets/cn/island/ISLAND_ORDER_COOLDOWN_SPEED_UP.png', 'en': './assets/en/island/ISLAND_ORDER_COOLDOWN_SPEED_UP.png', 'jp': './assets/jp/island/ISLAND_ORDER_COOLDOWN_SPEED_UP.png', 'tw': './assets/cn/island/ISLAND_ORDER_COOLDOWN_SPEED_UP.png'})
+diff --git a/module/ui/ui.py b/module/ui/ui.py
+index 114b4709..057c8620 100644
+--- a/module/ui/ui.py
++++ b/module/ui/ui.py
+@@ -7,7 +7,13 @@ from module.exception import (GameNotRunningError, GamePageUnknownError,
+ from module.exercise.assets import EXERCISE_PREPARATION
+ from module.handler.assets import *
+ from module.handler.info_handler import InfoHandler
+-from module.island.assets import ISLAND_ORDER_SPEED_UP_CHECK, ISLAND_ORDER_SPEED_UP_CLOSE
++from module.island.assets import (
++    ISLAND_BUY_SUCCESS_CHECK,
++    ISLAND_BUY_SUCCESS_CLOSE,
++    ISLAND_CULTIVATING_PLAN_CHECK,
++    ISLAND_ORDER_SPEED_UP_CHECK,
++    ISLAND_ORDER_SPEED_UP_CLOSE,
++)
+ from module.logger import logger
+ from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
+                                MAP_PREPARATION_HARD, MAP_PREPARATION_CANCEL, WITHDRAW)
+@@ -371,6 +377,16 @@ class UI(InfoHandler):
+ 
+     def ui_page_main_popups(self):
+         """Handle one popup on page_main or page_reward. Take a new screenshot after a click."""
++        # Game client lost the server connection ("信息 / 服务器连接失败
++        # [NetworkDown]", crash-adjacent 2026-10-29 04:30: it dimmed the whole
++        # screen, every click landed on the overlay and the flow behind it
++        # clicked itself into GameTooManyClickError). Confirm reconnect first —
++        # nothing else can proceed while offline.
++        if self.appear(NETWORK_DOWN_CHECK, offset=(30, 30), interval=3):
++            logger.info('Network down dialog detected, confirm reconnect')
++            self.device.click(NETWORK_DOWN_CONFIRM)
++            return True
++
+         # Guild popup
+         if self.handle_guild_popup_cancel():
+             return True
+@@ -459,6 +475,21 @@ class UI(InfoHandler):
+             logger.info('Island speed up dialog appeared, close it')
+             self.device.click(ISLAND_ORDER_SPEED_UP_CLOSE)
+             return True
++        # Island shop "购买成功" receipt popup (tap-blank-to-close, screen
++        # dimming): left behind when a buy flow is interrupted, it defeats every
++        # page check. The popup itself stays bright.
++        if self.appear(ISLAND_BUY_SUCCESS_CHECK, offset=(30, 30), interval=3):
++            logger.info('Island buy success popup detected, close it')
++            self.device.click(ISLAND_BUY_SUCCESS_CLOSE)
++            return True
++        # 养成计划 (CULTIVATING PLAN) minigame screen: no page check matches it,
++        # so any task starting there dies with GamePageUnknownError. Anchor on
++        # the 进入养成计划 button and back out; the screen state persists
++        # game-side, escaping is all ALAS needs.
++        if self.appear(ISLAND_CULTIVATING_PLAN_CHECK, offset=(30, 30), interval=3):
++            logger.info('Cultivating plan screen detected, back out')
++            self.device.click(BACK_ARROW_WHITE)
++            return True
+ 
+         return False
+ 
+@@ -538,6 +569,12 @@ class UI(InfoHandler):
+         """
+         Handle all annoying popups during UI switching.
+         """
++        # Network down dialog: confirm reconnect first, nothing else can proceed
++        if self.appear(NETWORK_DOWN_CHECK, offset=(30, 30), interval=3):
++            logger.info('Network down dialog detected, confirm reconnect')
++            self.device.click(NETWORK_DOWN_CONFIRM)
++            return True
++
+         # Popups appear at page_os
+         # Has a popup_confirm variant
+         # so must take precedence
+@@ -651,6 +688,16 @@ class UI(InfoHandler):
+             logger.info('Island speed up dialog appeared, close it')
+             self.device.click(ISLAND_ORDER_SPEED_UP_CLOSE)
+             return True
++        # Island shop "购买成功" receipt popup (screen-dimming, tap-blank-to-close)
++        if self.appear(ISLAND_BUY_SUCCESS_CHECK, offset=(30, 30), interval=3):
++            logger.info('Island buy success popup detected, close it')
++            self.device.click(ISLAND_BUY_SUCCESS_CLOSE)
++            return True
++        # 养成计划 (CULTIVATING PLAN) minigame screen
++        if self.appear(ISLAND_CULTIVATING_PLAN_CHECK, offset=(30, 30), interval=3):
++            logger.info('Cultivating plan screen detected, back out')
++            self.device.click(BACK_ARROW_WHITE)
++            return True
+         # Switch on ui_white, no offset just color match
+         if self.appear(MAIN_GOTO_MEMORIES_WHITE, interval=3):
+             logger.info(f'UI additional: {MAIN_GOTO_MEMORIES_WHITE} -> {MAIN_TAB_SWITCH_WHITE}')

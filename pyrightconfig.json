@@ -1,0 +1,8 @@
+{
+  "venvPath": "python-env",
+  "venv": ".venv",
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "standard",
+  "include": ["bridge/alas_bridge", "bridge/tests"],
+  "exclude": ["**/__pycache__"]
+}

@@ -1,0 +1,267 @@
+diff --git a/module/island/assets.py b/module/island/assets.py
+index 1e4fb0f5..161e612f 100644
+--- a/module/island/assets.py
++++ b/module/island/assets.py
+@@ -31,7 +31,9 @@ ISLAND_ORDER_COOLDOWN_SPEED_UP = Button(area={'cn': (1023, 638, 1077, 666), 'en'
+ ISLAND_ORDER_LEVEL_UP = Button(area={'cn': (610, 288, 677, 350), 'en': (610, 288, 677, 350), 'jp': (610, 288, 677, 350), 'tw': (610, 288, 677, 350)}, color={'cn': (245, 123, 66), 'en': (245, 123, 66), 'jp': (245, 123, 66), 'tw': (245, 123, 66)}, button={'cn': (610, 288, 677, 350), 'en': (610, 288, 677, 350), 'jp': (610, 288, 677, 350), 'tw': (610, 288, 677, 350)}, file={'cn': './assets/cn/island/ISLAND_ORDER_LEVEL_UP.png', 'en': './assets/cn/island/ISLAND_ORDER_LEVEL_UP.png', 'jp': './assets/cn/island/ISLAND_ORDER_LEVEL_UP.png', 'tw': './assets/cn/island/ISLAND_ORDER_LEVEL_UP.png'})
+ ISLAND_ORDER_REJECT = Button(area={'cn': (929, 639, 981, 667), 'en': (912, 641, 997, 666), 'jp': (929, 639, 982, 666), 'tw': (931, 641, 979, 664)}, color={'cn': (204, 204, 203), 'en': (212, 212, 212), 'jp': (206, 206, 205), 'tw': (211, 211, 210)}, button={'cn': (929, 639, 981, 667), 'en': (912, 641, 997, 666), 'jp': (929, 639, 982, 666), 'tw': (931, 641, 979, 664)}, file={'cn': './assets/cn/island/ISLAND_ORDER_REJECT.png', 'en': './assets/en/island/ISLAND_ORDER_REJECT.png', 'jp': './assets/jp/island/ISLAND_ORDER_REJECT.png', 'tw': './assets/tw/island/ISLAND_ORDER_REJECT.png'})
+ ISLAND_ORDER_REQUIREMENTS_CHECK = Button(area={'cn': (1185, 185, 1221, 218), 'en': (1185, 185, 1221, 218), 'jp': (1185, 185, 1221, 218), 'tw': (1185, 185, 1221, 218)}, color={'cn': (210, 210, 210), 'en': (210, 210, 210), 'jp': (210, 210, 210), 'tw': (210, 210, 210)}, button={'cn': (1185, 185, 1221, 218), 'en': (1185, 185, 1221, 218), 'jp': (1185, 185, 1221, 218), 'tw': (1185, 185, 1221, 218)}, file={'cn': './assets/cn/island/ISLAND_ORDER_REQUIREMENTS_CHECK.png', 'en': './assets/cn/island/ISLAND_ORDER_REQUIREMENTS_CHECK.png', 'jp': './assets/cn/island/ISLAND_ORDER_REQUIREMENTS_CHECK.png', 'tw': './assets/cn/island/ISLAND_ORDER_REQUIREMENTS_CHECK.png'})
++ISLAND_ORDER_SPEED_UP_CHECK = Button(area=(540, 85, 740, 160), color=(116, 121, 117), button=(540, 85, 740, 160), file='./assets/cn/island/ISLAND_ORDER_SPEED_UP_CHECK.png')
+ ISLAND_ORDER_SPEED_UP_CLOSE = Button(area={'cn': (1026, 89, 1063, 126), 'en': (1026, 89, 1063, 126), 'jp': (1026, 89, 1063, 126), 'tw': (1026, 89, 1063, 126)}, color={'cn': (149, 158, 163), 'en': (149, 158, 163), 'jp': (149, 158, 163), 'tw': (149, 158, 163)}, button={'cn': (1026, 89, 1063, 126), 'en': (1026, 89, 1063, 126), 'jp': (1026, 89, 1063, 126), 'tw': (1026, 89, 1063, 126)}, file={'cn': './assets/cn/island/ISLAND_ORDER_SPEED_UP_CLOSE.png', 'en': './assets/cn/island/ISLAND_ORDER_SPEED_UP_CLOSE.png', 'jp': './assets/cn/island/ISLAND_ORDER_SPEED_UP_CLOSE.png', 'tw': './assets/cn/island/ISLAND_ORDER_SPEED_UP_CLOSE.png'})
++ISLAND_ORDER_SUBMIT_REFUSED = Button(area=(390, 245, 890, 292), color=(62, 66, 70), button=(390, 245, 890, 292), file='./assets/cn/island/ISLAND_ORDER_SUBMIT_REFUSED.png')
+ ISLAND_PRODUCTION_RECEIVE = Button(area={'cn': (612, 547, 657, 571), 'en': (575, 551, 627, 565), 'jp': (591, 549, 630, 570), 'tw': (612, 547, 657, 571)}, color={'cn': (119, 209, 255), 'en': (123, 211, 255), 'jp': (83, 197, 255), 'tw': (119, 209, 255)}, button={'cn': (612, 547, 657, 571), 'en': (575, 551, 627, 565), 'jp': (591, 549, 630, 570), 'tw': (612, 547, 657, 571)}, file={'cn': './assets/cn/island/ISLAND_PRODUCTION_RECEIVE.png', 'en': './assets/en/island/ISLAND_PRODUCTION_RECEIVE.png', 'jp': './assets/jp/island/ISLAND_PRODUCTION_RECEIVE.png', 'tw': './assets/cn/island/ISLAND_PRODUCTION_RECEIVE.png'})
+ ISLAND_PRODUCTION_RERUN = Button(area={'cn': (596, 537, 685, 565), 'en': (596, 542, 684, 563), 'jp': (596, 540, 684, 565), 'tw': (596, 537, 685, 565)}, color={'cn': (247, 210, 138), 'en': (248, 215, 152), 'jp': (247, 211, 142), 'tw': (247, 210, 138)}, button={'cn': (596, 537, 685, 565), 'en': (596, 542, 684, 563), 'jp': (596, 540, 684, 565), 'tw': (596, 537, 685, 565)}, file={'cn': './assets/cn/island/ISLAND_PRODUCTION_RERUN.png', 'en': './assets/en/island/ISLAND_PRODUCTION_RERUN.png', 'jp': './assets/jp/island/ISLAND_PRODUCTION_RERUN.png', 'tw': './assets/cn/island/ISLAND_PRODUCTION_RERUN.png'})
+ ISLAND_PRODUCTION_RUNNING = Button(area={'cn': (527, 155, 553, 181), 'en': (527, 155, 553, 181), 'jp': (527, 155, 553, 181), 'tw': (527, 155, 553, 181)}, color={'cn': (156, 222, 255), 'en': (156, 222, 255), 'jp': (156, 222, 255), 'tw': (156, 222, 255)}, button={'cn': (527, 155, 553, 181), 'en': (527, 155, 553, 181), 'jp': (527, 155, 553, 181), 'tw': (527, 155, 553, 181)}, file={'cn': './assets/cn/island/ISLAND_PRODUCTION_RUNNING.png', 'en': './assets/cn/island/ISLAND_PRODUCTION_RUNNING.png', 'jp': './assets/cn/island/ISLAND_PRODUCTION_RUNNING.png', 'tw': './assets/cn/island/ISLAND_PRODUCTION_RUNNING.png'})
+diff --git a/module/island/order.py b/module/island/order.py
+index 4af0699e..f787c668 100644
+--- a/module/island/order.py
++++ b/module/island/order.py
+@@ -1,3 +1,4 @@
++from collections import namedtuple
+ from datetime import datetime, timedelta
+ 
+ import cv2
+@@ -9,7 +10,7 @@ from module.base.button import Button, ButtonGrid
+ from module.config.utils import get_server_next_update
+ from module.base.decorator import cached_on_screenshot, cached_property
+ from module.base.timer import Timer
+-from module.base.utils import color_similarity_2d
++from module.base.utils import color_similarity_2d, crop
+ from module.island.assets import *
+ from module.island.data import DIC_ISLAND_ITEM
+ from module.island.ui import IslandUI
+@@ -38,6 +39,18 @@ EMPTY_SEASON_ORDER_ID = 0
+ # Regular orders expire at server update. Within this window a reject-cooldown
+ # cycle (~100min) would outlive the order, so submit using protected stock instead.
+ ORDER_EXPIRE_FORCE_WINDOW = timedelta(hours=2)
++# Counter-area ink (pixels near the letter color) under which a requirement row
++# counts as empty, matching the 30-pixel red gate in
++# IslandReversedDigitCounter.pre_process.
++REQUIREMENT_ROW_EMPTY_INK = 30
++# Red pixels above which the row's stock text is red, i.e. the row is short.
++REQUIREMENT_ROW_RED_INK = 30
++
++# Scan result of the requirement panel. readable=False means rows were covered
++# by popups or still rendering, so the order must never be submitted on it;
++# red_insufficient means the game paints a row's stock red, i.e. short.
++OrderRequirementScan = namedtuple(
++    'OrderRequirementScan', ['requirements', 'readable', 'red_insufficient'], defaults=({}, True, False))
+ 
+ 
+ def get_circles(image, color, inner_radius, outer_radius):
+@@ -158,16 +171,54 @@ class IslandOrder(IslandUI):
+         return corrected_id
+ 
+     def scan_current_order_requirements(self):
++        """
++        Scan the requirement rows on the current panel.
++
++        Returns:
++            OrderRequirementScan: requirements and whether the scan can be
++            trusted. Rows covered by popups or still rendering make the scan
++            unreadable so the order is never submitted on guesses; rows with
++            red stock text are insufficient regardless of the digits read.
++        """
+         name_ocr = self.requirement_name_ocr
+         counter_ocr = self.requirement_counter_ocr
+         names = name_ocr.ocr(self.device.image)
+         ids = [self.item_name_to_item_id(name) for name in names]
+         counters = counter_ocr.ocr(self.device.image)
+         requirements = {}
+-        for id, counter in zip(ids, counters):
+-            if id is not None and counter is not None:
+-                requirements[id] = counter
+-        return requirements
++        readable = True
++        red_insufficient = False
++        for row, (id, counter) in enumerate(zip(ids, counters)):
++            image = crop(self.device.image, counter_ocr.buttons[row])
++            dark = color_similarity_2d(image, color=counter_ocr.letter)
++            red = color_similarity_2d(image, color=counter_ocr.sub_letter)
++            dark = int((dark >= counter_ocr.threshold).sum())
++            red = int((red >= counter_ocr.sub_threshold).sum())
++            if tuple(counter) == (0, 0, 0):
++                if dark > REQUIREMENT_ROW_EMPTY_INK:
++                    # Ink in the counter area but no digits read: the row is
++                    # covered by a popup or still rendering.
++                    logger.warning(f'Requirement row {row + 1} has unreadable counter text, treat scan as unreadable')
++                    readable = False
++                # Otherwise a genuinely empty row: orders list 1-3 items and
++                # OCR noise on empty rows (e.g. a phantom item name) is dropped.
++                continue
++            if id is None:
++                logger.warning(f'Requirement row {row + 1} has counter {counter} but no item name, treat scan as unreadable')
++                readable = False
++                continue
++            requirements[id] = counter
++            if red > REQUIREMENT_ROW_RED_INK:
++                # The game paints the stock red iff the row is short; trust
++                # the color over the digits.
++                logger.warning(f'Requirement row {row + 1} stock is red: {counter}, insufficient regardless of digits')
++                red_insufficient = True
++        if not requirements and readable:
++            # Orders always list at least one item; an all-empty read means
++            # the whole panel was covered or still rendering.
++            logger.warning('No requirement row read, treat scan as unreadable')
++            readable = False
++        return OrderRequirementScan(requirements=requirements, readable=readable, red_insufficient=red_insufficient)
+ 
+     def get_order_remain_time(self, order_button: Button):
+         time_button = order_button.crop((10, 119, 100, 145))
+@@ -267,6 +318,13 @@ class IslandOrder(IslandUI):
+                 clicked = True
+                 confirm_timer.reset()
+                 continue
++            # Game refuses the submit with a "资源不够啦" toast when stock run
++            # out between the satisfy check and the submit (requirement OCR can
++            # misread); clicking on would never confirm, reject instead.
++            if self.appear(ISLAND_ORDER_SUBMIT_REFUSED, offset=(20, 20), interval=2):
++                logger.warning('Order submit refused: insufficient resources, reject it instead')
++                self.reject_order()
++                return False
+             if self.handle_island_order_level_up():
+                 confirm_timer.reset()
+                 continue
+@@ -346,16 +404,30 @@ class IslandOrder(IslandUI):
+             return False
+         if self.handle_order_cooldown():
+             return False
+-        requirements = self.scan_current_order_requirements()
++        scan = self.scan_current_order_requirements()
++        if not scan.readable:
++            # The panel can be covered by popups or still rendering when the
++            # scan lands (observed 2026-10-29: panel content lagged the panel
++            # frame under client lag and a submit on the stale content got
++            # refused); wait once and re-scan before deciding.
++            logger.info('Requirement panel unreadable, wait 1s and scan again')
++            self.device.sleep(1)
++            self.device.screenshot()
++            scan = self.scan_current_order_requirements()
+         force = not is_urgent and not is_season and (
+             get_server_next_update(self.config.Scheduler_ServerUpdate) - datetime.now() <= ORDER_EXPIRE_FORCE_WINDOW
+         )
+         if force:
+             logger.info('Regular order is about to expire at server update, submit ignoring protected stock')
+-        if self.is_order_satisfied(requirements, is_urgent=is_urgent, is_season=is_season, force=force):
++        satisfied = scan.readable and not scan.red_insufficient and self.is_order_satisfied(
++            scan.requirements, is_urgent=is_urgent, is_season=is_season, force=force)
++        if satisfied:
+             return self.submit_order(is_urgent=is_urgent)
+         else:
+-            logger.warning('Order requirements not satisfied due to low stock')
++            if not scan.readable:
++                logger.warning('Order requirements unreadable, treat as not satisfied')
++            else:
++                logger.warning('Order requirements not satisfied due to low stock')
+             if is_urgent:
+                 logger.warning('Urgent order can only be delayed')
+                 remain_time = self.get_order_remain_time(order_button)
+@@ -368,8 +440,13 @@ class IslandOrder(IslandUI):
+                 self.next_runtime.append(next_runtime)
+                 return False
+             elif is_season:
++                if not scan.readable:
++                    # Requirements are unreliable, marking a wrong season
++                    # order stuck would trigger a pointless replan.
++                    logger.warning('Season order requirements unreadable, keep stuck season order id unchanged')
++                    return False
+                 logger.warning('Season order can only be abandoned, skip this order')
+-                stuck_season_order_id = get_season_order_id(requirements, get_configured_season(self.config))
++                stuck_season_order_id = get_season_order_id(scan.requirements, get_configured_season(self.config))
+                 self.update_stuck_season_order(stuck_season_order_id)
+                 return False
+             else:
+@@ -450,6 +527,18 @@ class IslandOrder(IslandUI):
+                 remain_time = self.cooldown_time_ocr.ocr(self.device.image)
+             next_runtime = datetime.now() + remain_time
+             self.next_runtime.append(next_runtime)
++        # The speed-up coupon dialog can surface around a reject (observed
++        # 2026-10-29: it opened by itself under client lag after the last
++        # reject) and dims the whole screen, so leaving it open makes the
++        # next task's ui_ensure die with GamePageUnknownError.
++        for _ in self.loop(timeout=6):
++            if self.appear(page_island_order.check_button, offset=(20, 20)):
++                break
++            if self.handle_island_additional():
++                continue
++            self.device.click(ISLAND_CLICK_SAFE_AREA)
++        else:
++            logger.warning('Order page still not recognizable at task end, next task should recover via popups')
+         if self.next_runtime:
+             next_runtime = min(self.next_runtime)
+             logger.info(f'Next order runtime: {next_runtime}')
+diff --git a/module/island/ui.py b/module/island/ui.py
+index c0b4eb1f..29b65e6e 100644
+--- a/module/island/ui.py
++++ b/module/island/ui.py
+@@ -290,6 +290,20 @@ class IslandUI(UI):
+             return True
+         return False
+ 
++    def handle_island_speed_up_dialog(self):
++        """
++        The order cooldown speed-up coupon dialog ("加速 / SPEED UP") is a
++        screen-dimming modal: while it is open every page check fails and no
++        ui_additional/popups rule matched it, so ui_ensure spins into
++        GamePageUnknownError (crash 2026-10-29 01:02). The dialog itself stays
++        bright, so its 自动选择 button is a reliable anchor and the X closes it.
++        """
++        if self.appear(ISLAND_ORDER_SPEED_UP_CHECK, offset=(30, 30), interval=3):
++            logger.info('Island speed up dialog appeared, close it')
++            self.device.click(ISLAND_ORDER_SPEED_UP_CLOSE)
++            return True
++        return False
++
+     def handle_island_popup_confirm(self, name='', offset=None, interval=2):
+         if offset is None:
+             offset = self._popup_offset
+@@ -305,6 +319,8 @@ class IslandUI(UI):
+             return True
+         if self.handle_island_level_up():
+             return True
++        if self.handle_island_speed_up_dialog():
++            return True
+         return False
+ 
+     def is_button_selected(self, button, color=(57, 189, 255), threshold=30, count=100):
+diff --git a/module/ui/ui.py b/module/ui/ui.py
+index 9fc70c98..114b4709 100644
+--- a/module/ui/ui.py
++++ b/module/ui/ui.py
+@@ -7,6 +7,7 @@ from module.exception import (GameNotRunningError, GamePageUnknownError,
+ from module.exercise.assets import EXERCISE_PREPARATION
+ from module.handler.assets import *
+ from module.handler.info_handler import InfoHandler
++from module.island.assets import ISLAND_ORDER_SPEED_UP_CHECK, ISLAND_ORDER_SPEED_UP_CLOSE
+ from module.logger import logger
+ from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
+                                MAP_PREPARATION_HARD, MAP_PREPARATION_CANCEL, WITHDRAW)
+@@ -449,6 +450,16 @@ class UI(InfoHandler):
+             if self.appear_then_click(BACK_ARROW, offset=(30, 30)):
+                 return True
+ 
++        # Island order cooldown speed-up coupon dialog: a screen-dimming modal
++        # that defeats every page check (dimmed ISLAND_ORDER_CHECK) and no rule
++        # above matches it -> GamePageUnknownError (crash 2026-10-29 01:02).
++        # The dialog itself stays bright, so the anchor still matches; close it
++        # via its X regardless of which task hit it.
++        if self.appear(ISLAND_ORDER_SPEED_UP_CHECK, offset=(30, 30), interval=3):
++            logger.info('Island speed up dialog appeared, close it')
++            self.device.click(ISLAND_ORDER_SPEED_UP_CLOSE)
++            return True
++
+         return False
+ 
+     def handle_reflux(self):
+@@ -635,6 +646,11 @@ class UI(InfoHandler):
+         # Idle page
+         if self.handle_idle_page():
+             return True
++        # Island order cooldown speed-up coupon dialog (screen-dimming modal)
++        if self.appear(ISLAND_ORDER_SPEED_UP_CHECK, offset=(30, 30), interval=3):
++            logger.info('Island speed up dialog appeared, close it')
++            self.device.click(ISLAND_ORDER_SPEED_UP_CLOSE)
++            return True
+         # Switch on ui_white, no offset just color match
+         if self.appear(MAIN_GOTO_MEMORIES_WHITE, interval=3):
+             logger.info(f'UI additional: {MAIN_GOTO_MEMORIES_WHITE} -> {MAIN_TAB_SWITCH_WHITE}')

@@ -1,0 +1,29 @@
+# Repo-level lint gate for the out-of-tree bridge (Phase 0 P0-4).
+#
+# Scope: `ruff check bridge/` (upstream ALAS keeps its own conventions and is
+# never linted from this repo). The rule selection is explicit instead of
+# relying on the installed ruff version's default set so the gate stays
+# deterministic across ruff upgrades.
+#
+# Deliberately not enabled:
+#   * BLE001 / S110 -- the bridge is a process/thread boundary layer where
+#     broad `except Exception` / `try: ... except: pass` guards in child
+#     watchdogs, SSE publishing and best-effort cleanup are the contract.
+#   * DTZ -- ALAS config timestamps (`NextRun`, log dirs) are naive local time
+#     and the bridge mirrors upstream semantics 1:1.
+target-version = "py313"
+line-length = 120
+
+[lint]
+select = [
+  "E",   # pycodestyle errors
+  "F",   # pyflakes
+  "W",   # pycodestyle warnings
+  "I",   # import sorting
+  "UP",  # pyupgrade (Python 3.13 syntax)
+  "B",   # flake8-bugbear
+  "RUF", # ruff-native correctness rules
+]
+
+[lint.isort]
+known-first-party = ["alas_bridge", "support"]

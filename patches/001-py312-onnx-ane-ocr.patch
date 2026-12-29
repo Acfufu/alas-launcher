@@ -1,0 +1,1183 @@
+diff --git a/module/base/utils.py b/module/base/utils.py
+index 312a1e6b..2341dd12 100644
+--- a/module/base/utils.py
++++ b/module/base/utils.py
+@@ -565,9 +565,8 @@ def copy_image(src):
+         image.copy()      0.743ms
+         copy_image(image) 0.639ms
+     """
+-    dst = np.empty_like(src)
+-    cv2.copyTo(src, None, dst)
+-    return dst
++    # cv2.copyTo(src, None, dst) 3-arg form was removed in opencv 4.11
++    return cv2.copyTo(src, None)
+ 
+ 
+ def crop(image, area, copy=True):
+@@ -1035,21 +1034,21 @@ def color_similarity_2d(image, color):
+     Returns:
+         np.ndarray: uint8
+     """
+-    # r, g, b = cv2.split(cv2.subtract(image, (*color, 0)))
++    # r, g, b = cv2.split(cv2.subtract(image, (*color,)))
+     # positive = cv2.max(cv2.max(r, g), b)
+-    # r, g, b = cv2.split(cv2.subtract((*color, 0), image))
++    # r, g, b = cv2.split(cv2.subtract((*color,), image))
+     # negative = cv2.max(cv2.max(r, g), b)
+     # return cv2.subtract(255, cv2.add(positive, negative))
+     h, w = image.shape[:2]
+     if h * w < 30000:
+         # The 3-channel path is faster on tiny images where per-call
+         # overhead dominates
+-        diff = cv2.subtract(image, (*color, 0))
++        diff = cv2.subtract(image, (*color,))
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+         positive = r
+-        cv2.subtract((*color, 0), image, dst=diff)
++        cv2.subtract((*color,), image, dst=diff)
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+@@ -1096,9 +1095,9 @@ def color_mask(image, color, threshold=30):
+         np.ndarray: Shape (height, width), uint8, 255 for matched pixels
+             and 0 for the rest.
+     """
+-    # r, g, b = cv2.split(cv2.subtract(image, (*color, 0)))
++    # r, g, b = cv2.split(cv2.subtract(image, (*color,)))
+     # positive = cv2.max(cv2.max(r, g), b)
+-    # r, g, b = cv2.split(cv2.subtract((*color, 0), image))
++    # r, g, b = cv2.split(cv2.subtract((*color,), image))
+     # negative = cv2.max(cv2.max(r, g), b)
+     # diff = cv2.add(positive, negative)
+     # return cv2.inRange(cv2.bitwise_not(diff), 255 - threshold, 255)
+@@ -1106,12 +1105,12 @@ def color_mask(image, color, threshold=30):
+     if h * w < 30000:
+         # The 3-channel path is faster on tiny images where per-call
+         # overhead dominates
+-        diff = cv2.subtract(image, (*color, 0))
++        diff = cv2.subtract(image, (*color,))
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+         positive = r
+-        cv2.subtract((*color, 0), image, dst=diff)
++        cv2.subtract((*color,), image, dst=diff)
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+@@ -1170,21 +1169,21 @@ def extract_letters(image, letter=(255, 255, 255), threshold=128):
+         if threshold != 255:
+             cv2.convertScaleAbs(r, alpha=255.0 / threshold, dst=r)
+         return r
+-    # r, g, b = cv2.split(cv2.subtract(image, (*letter, 0)))
++    # r, g, b = cv2.split(cv2.subtract(image, (*letter,)))
+     # positive = cv2.max(cv2.max(r, g), b)
+-    # r, g, b = cv2.split(cv2.subtract((*letter, 0), image))
++    # r, g, b = cv2.split(cv2.subtract((*letter,), image))
+     # negative = cv2.max(cv2.max(r, g), b)
+     # return cv2.multiply(cv2.add(positive, negative), 255.0 / threshold)
+     h, w = image.shape[:2]
+     if h * w < 30000:
+         # The 3-channel path is faster on tiny images where per-call
+         # overhead dominates
+-        diff = cv2.subtract(image, (*letter, 0))
++        diff = cv2.subtract(image, (*letter,))
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+         positive = r
+-        cv2.subtract((*letter, 0), image, dst=diff)
++        cv2.subtract((*letter,), image, dst=diff)
+         r, g, b = cv2.split(diff)
+         cv2.max(r, g, dst=r)
+         cv2.max(r, b, dst=r)
+diff --git a/module/ocr/al_ocr.py b/module/ocr/al_ocr.py
+index 2827c5dc..1402e01f 100644
+--- a/module/ocr/al_ocr.py
++++ b/module/ocr/al_ocr.py
+@@ -2,235 +2,548 @@ import os
+ 
+ import cv2
+ import numpy as np
++import onnxruntime
+ from PIL import Image
+ 
+ from module.exception import RequestHumanTakeover
+ from module.logger import logger
+ 
+-logger.info('Loading OCR dependencies')
+-from cnocr import CnOcr
+-from cnocr.cn_ocr import (check_model_name, data_dir, gen_network, load_module,
+-                          read_charset)
+-from cnocr.fit.ctc_metrics import CtcMetrics
+-from cnocr.hyperparams.cn_hyperparams import CnHyperparams as Hyperparams
+-from module.device.pkg_resources import PACKAGE_CACHE
++# The OCR models are small (3-9MB); spawning one thread per core for every
++# inference call creates a thread-creation storm that contends with the
++# desktop/emulator. Two threads are faster AND smoother.
++cv2.setNumThreads(2)
+ 
++IMG_HEIGHT = 32
++SEQ_LEN_CMPR_RATIO = 4  # densenet-lite downsamples width by 4x
+ 
+-def get_mxnet_context():
+-    for dist in PACKAGE_CACHE.dict_installed_packages.values():
+-        # mxnet_cu101
+-        if dist.dist.startswith('mxnet_cu'):
+-            logger.info(f'MXNet gpu package: {dist.dist}=={dist.version} found, using it')
+-            return 'gpu'
++# ANE backend: the Apple Neural Engine only accepts fully static shapes, so
++# context='ane' runs a fixed-shape CoreML variant of the model
++# (<name>_staticn_w640.onnx, N=1/H=32/W=640) one line at a time, every crop
++# padded to W=640. Models without a static variant stay on cpu.
++STATIC_W = 640
+ 
+-    return 'cpu'
+ 
+-
+-class AlOcr(CnOcr):
+-    # 'cpu' or 'gpu'
+-    # To use predict in gpu, the gpu version of mxnet must be installed.
+-    CNOCR_CONTEXT = get_mxnet_context()
++class AlOcr:
++    """
++    OCR engine backed by onnxruntime, API-compatible with the previous
++    cnocr (mxnet) implementation.
++
++    Models are converted from the original self-trained mxnet checkpoints.
++    The model directory (by default ./bin/cnocr_models/<name>, or the
++    directory in env ALAS_OCR_MODEL_DIR) must contain:
++        <name>.onnx    ONNX model, input 'data' (N, 1, 32, W), output 'probs'
++        label_cn.txt   charset, one char per line (first entry is the blank)
++    ALAS_OCR_BACKEND selects the compute backend: 'cpu' (default) or 'ane'.
++
++    Inference behavior is identical to cnocr 1.2.2 + Alas patches:
++        - preprocess: resize to height 32, normalize to [0, 1]
++        - decode: argmax with confidence filter (prob > 0.5), width truncation,
++          CTC label collapse
++        - cand_alphabet: mask applied on softmax probabilities
++    """
+ 
+     def __init__(
+             self,
+             model_name='densenet-lite-gru',
+             model_epoch=None,
+             cand_alphabet=None,
+-            root=data_dir(),
+-            context='cpu',
++            root='./bin/cnocr_models/azur_lane',
++            context=None,
+             name=None,
+     ):
+         self._args = (model_name, model_epoch, cand_alphabet, root, context, name)
+         self._model_loaded = False
++        self._session = None
++        self._alphabet = None
++        self._inv_alph_dict = None
++        self._cand_alph_idx = None
++        # Fixed input width when running the static-shape ANE model; None on cpu/gpu.
++        self._static_width = None
++        self._net_prefix = None if name == '' else name
+ 
+     def init(self,
+              model_name='densenet-lite-gru',
+              model_epoch=None,
+              cand_alphabet=None,
+-             root=data_dir(),
+-             context='cpu',
++             root='./bin/cnocr_models/azur_lane',
++             context=None,
+              name=None,
+              ):
+         """
+-
+-        :param model_name: 模型名称
+-        :param model_epoch: 模型迭代次数
+-        :param cand_alphabet: 待识别字符所在的候选集合。默认为 `None`，表示不限定识别字符范围
+-        :param root: 模型文件所在的根目录。
+-            Linux/Mac下默认值为 `~/.cnocr`，表示模型文件所处文件夹类似 `~/.cnocr/1.1.0/conv-lite-fc-0027`。
+-            Windows下默认值为 ``。
+-        :param context: 'cpu', or 'gpu'。表明预测时是使用CPU还是GPU。默认为CPU。
+-        :param name: 正在初始化的这个实例名称。如果需要同时初始化多个实例，需要为不同的实例指定不同的名称。
++        :param model_name: model file name without extension
++        :param model_epoch: kept for API compatibility, unused
++        :param cand_alphabet: candidate character set, None for unrestricted
++        :param root: directory containing <name>.onnx and label_cn.txt
++        :param context: 'cpu', 'gpu' (onnxruntime provider), 'ane' (Apple
++            Neural Engine via a static-shape CoreML model), or None = auto
++            (see _resolve_backend)
++        :param name: instance name, also the model file name
+         """
+-        check_model_name(model_name)
+-        self._model_name = model_name
+-        self._model_file_prefix = '{}-{}'.format(self.MODEL_FILE_PREFIX, model_name)
+-        self._model_epoch = model_epoch
+-
+-        self._model_dir = root  # Change folder structure.
+-        self._assert_and_prepare_model_files()
+-        self._alphabet, self._inv_alph_dict = read_charset(
+-            os.path.join(self._model_dir, 'label_cn.txt')
+-        )
+-
++        model_name = name or model_name
++        env_dir = os.environ.get('ALAS_OCR_MODEL_DIR', '').strip()
++        if env_dir:
++            model_dir, onnx_path, label_path = self._resolve_env_model_dir(env_dir, model_name)
++        else:
++            model_dir = root
++            onnx_path = os.path.join(model_dir, f'{model_name}.onnx')
++            label_path = os.path.join(model_dir, 'label_cn.txt')
++        self._assert_and_prepare_model_files(onnx_path, label_path)
++
++        self._alphabet, self._inv_alph_dict = self._read_charset(label_path)
+         self._cand_alph_idx = None
+-        # Alphabet will be set before calling ocr.
++        # Alphabet will be set before calling ocr via atomic_ocr_* methods.
+         # self.set_cand_alphabet(cand_alphabet)
+ 
+-        self._hp = Hyperparams()
+-        self._hp._loss_type = None  # infer mode
+-        self._hp._num_classes = len(self._alphabet)
+-        # 传入''的话，也改成传入None
+-        self._net_prefix = None if name == '' else name
+-
+-        self._mod = self._get_module(AlOcr.CNOCR_CONTEXT)
+-
+-    def ocr(self, img_fp):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
+-
+-        return super().ocr(img_fp)
+-
+-    def ocr_for_single_line(self, img_fp):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
+-
+-        return super().ocr_for_single_line(img_fp)
++        if context is None:
++            context = self._resolve_backend()
++        self._static_width = None
++        if context == 'ane':
++            onnx_path = self._init_ane(model_dir, model_name) or onnx_path
++
++        providers = ['CPUExecutionProvider']
++        if context == 'gpu' and 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
++            providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
++        logger.info(f'Loading OCR model: {model_dir}')
++        if self._static_width is not None:
++            sess_options = onnxruntime.SessionOptions()
++            sess_options.intra_op_num_threads = 2
++            self._session = self._make_coreml_session(onnx_path, sess_options)
++        else:
++            self._session = onnxruntime.InferenceSession(onnx_path, providers=providers)
++
++    @staticmethod
++    def _resolve_env_model_dir(env_dir, model_name):
++        """Locate a model under ALAS_OCR_MODEL_DIR.
++
++        Accepts either a flat directory (<dir>/<name>.onnx, shared
++        label_cn.txt) or per-model subdirectories (<dir>/<name>/...).
++        label_cn.txt may also come from <dir>/<name>/ or the repo's own
++        bin/cnocr_models/<name>/.
++        """
++        base = os.path.basename(model_name)
++        candidates = [
++            os.path.join(env_dir, base),
++            os.path.join(env_dir, model_name),
++            env_dir,
++        ]
++        model_dir = os.path.join(env_dir, base)
++        for cand in candidates:
++            if os.path.exists(os.path.join(cand, f'{model_name}.onnx')):
++                model_dir = cand
++                break
++        onnx_path = os.path.join(model_dir, f'{model_name}.onnx')
++        label_path = os.path.join(model_dir, 'label_cn.txt')
++        if not os.path.exists(label_path):
++            for cand in (
++                os.path.join(env_dir, base, 'label_cn.txt'),
++                os.path.join(env_dir, model_name, 'label_cn.txt'),
++                os.path.join('bin', 'cnocr_models', base, 'label_cn.txt'),
++            ):
++                if os.path.exists(cand):
++                    label_path = cand
++                    break
++        return model_dir, onnx_path, label_path
++
++    def _init_ane(self, model_dir, model_name):
++        """Pick the ANE path for this model when possible.
++
++        Returns the static-shape ONNX path to load (and sets
++        _static_width) when the static variant + CoreML provider exist;
++        returns None (leaving the caller on the cpu path) otherwise, so a
++        missing static variant degrades per-model instead of hard-failing
++        the whole backend choice.
++        """
++        static_path = os.path.join(model_dir, f'{model_name}_staticn_w640.onnx')
++        if not os.path.exists(static_path):
++            env_dir = os.environ.get('ALAS_OCR_MODEL_DIR', '').strip()
++            if env_dir:
++                alt = os.path.join(env_dir, f'{model_name}_staticn_w640.onnx')
++                if os.path.exists(alt):
++                    static_path = alt
++        if not os.path.exists(static_path):
++            logger.info(f'OCR backend ane: no static model for {model_name!r}, using cpu')
++            return None
++        if 'CoreMLExecutionProvider' not in onnxruntime.get_available_providers():
++            logger.warning('OCR backend ane: CoreMLExecutionProvider unavailable, using cpu')
++            return None
++        self._static_width = STATIC_W
++        return static_path
++
++    @staticmethod
++    def _make_coreml_session(onnx_path, sess_options):
++        """Create a CoreML-first session; MLProgram/ALL falls back to plain
++        ALL, then bare provider."""
++        last_err = None
++        for opts in ({'ModelFormat': 'MLProgram', 'MLComputeUnits': 'ALL'}, {'MLComputeUnits': 'ALL'}, None):
++            try:
++                if opts is None:
++                    provs = ['CoreMLExecutionProvider', 'CPUExecutionProvider']
++                else:
++                    provs = [('CoreMLExecutionProvider', opts), 'CPUExecutionProvider']
++                session = onnxruntime.InferenceSession(onnx_path, sess_options=sess_options, providers=provs)
++                if session.get_providers()[0] == 'CoreMLExecutionProvider':
++                    logger.info(f'OCR session on CoreML: {os.path.basename(onnx_path)}')
++                    return session
++                last_err = RuntimeError(f'CoreML not first provider: {session.get_providers()}')
++            except Exception as e:  # noqa: BLE001 - try the next candidate
++                last_err = e
++        raise RuntimeError(f'Could not create CoreML session for {onnx_path}: {last_err}')
++
++    @staticmethod
++    def _resolve_backend():
++        """Backend pick when the caller didn't force one (models.py never
++        passes context). Read once per model init from env ALAS_OCR_BACKEND:
++        'cpu' (default) or 'ane'; unknown values fall back to cpu."""
++        env = os.environ.get('ALAS_OCR_BACKEND', '').strip().lower()
++        if not env:
++            return 'cpu'
++        if env in ('cpu', 'ane'):
++            return env
++        logger.warning(f'Unknown ALAS_OCR_BACKEND {env!r}, using cpu')
++        return 'cpu'
++
++    @staticmethod
++    def _read_charset(charset_fp):
++        alphabet = [None]
++        # The 0-th element is reserved for the CTC blank.
++        with open(charset_fp, encoding='utf-8') as fp:
++            for line in fp:
++                alphabet.append(line.rstrip('\n'))
++        try:
++            space_idx = alphabet.index('<space>')
++            alphabet[space_idx] = ' '
++        except ValueError:
++            pass
++        inv_alph_dict = {_char: idx for idx, _char in enumerate(alphabet)}
++        return alphabet, inv_alph_dict
++
++    @staticmethod
++    def _assert_and_prepare_model_files(onnx_path, label_path):
++        missing = [f for f in (onnx_path, label_path) if not os.path.exists(f)]
++        if missing:
++            logger.warning(f'Ocr model not prepared: {missing}')
++            logger.critical('Please check if required files of pre-trained OCR model exist')
++            raise RequestHumanTakeover
+ 
+-    def ocr_for_single_lines(self, img_list):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
++    def set_cand_alphabet(self, cand_alphabet):
++        """
++        Set the candidate character set. None means unrestricted.
+ 
+-        return super().ocr_for_single_lines(img_list)
++        :param cand_alphabet: candidate characters
++        """
++        if cand_alphabet is None:
++            self._cand_alph_idx = None
++        else:
++            self._cand_alph_idx = [0] + [self._inv_alph_dict[word] for word in cand_alphabet]
++            self._cand_alph_idx.sort()
+ 
+-    def set_cand_alphabet(self, cand_alphabet):
++    def _ensure_loaded(self):
+         if not self._model_loaded:
+             self.init(*self._args)
+             self._model_loaded = True
+ 
+-        return super().set_cand_alphabet(cand_alphabet)
++    def ocr(self, img_fp):
++        self._ensure_loaded()
++        return self._ocr(img_fp)
+ 
+-    """
+-    Atomic version of the OCR methods above
+-    handling set_cand_alphabet inside
+-    """
++    def _ocr(self, img_fp):
++        """
++        :param img_fp: image file path, or color image np.ndarray with shape
++            (height, width, 3). Multi-line images are split into lines.
++        :return: list of list of chars, such as [['第', '一', '行'], ['第', '二', '行']]
++        """
++        if isinstance(img_fp, str):
++            if not os.path.isfile(img_fp):
++                raise FileNotFoundError(img_fp)
++            img = cv2.imread(img_fp, cv2.IMREAD_COLOR)
++        elif isinstance(img_fp, np.ndarray):
++            img = img_fp
++        else:
++            raise TypeError('Inappropriate argument type.')
++        if min(img.shape[0], img.shape[1]) < 2:
++            return ''
++        if img.mean() < 145:  # Invert dark-background images to white background
++            img = 255 - img
++        line_imgs = self._line_split(img)
++        line_img_list = [line_img for line_img, _ in line_imgs]
++        return self.ocr_for_single_lines(line_img_list)
++
++    @staticmethod
++    def _line_split(image, blank=True):
++        """Split an image into text lines by horizontal projection.
++
++        Ported from cnocr 1.2.2 line_split.
++
++        :param image: PIL.Image or np.ndarray
++        :param blank: keep margin above/below each line
++        :return: list of [sub_image, (x1, y1, x2, y2)]
++        """
++        threshold = 145
++        table = [1] * threshold + [0] * (256 - threshold)
++        if not isinstance(image, Image.Image):
++            image = Image.fromarray(image)
++
++        image_ = image.convert('L')
++        bn = image_.point(table, '1')
++        bn_mat = np.array(bn)
++        h, pic_len = bn_mat.shape
++        project = np.sum(bn_mat, 1)
++        pos = np.where(project <= 0)[0]
++        if len(pos) == 0 or pos[0] != 0:
++            pos = np.insert(pos, 0, 0)
++        if pos[-1] != len(project):
++            pos = np.append(pos, len(project))
++        diff = np.diff(pos)
++
++        if len(diff) == 0:
++            return [[np.array(image), (0, 0, pic_len, h)]]
++
++        width = np.max(diff)
++        coordinate = list(zip(pos[:-1], pos[1:], strict=False))
++        info = list(zip(diff, coordinate, strict=False))
++        info = list(filter(lambda x: x[0] > 10, info))
++
++        split_pos = []
++        temp = []
++        for pos_info in info:
++            if width - 2 <= pos_info[0] <= width:
++                if temp:
++                    split_pos.append(temp.pop(0))
++                split_pos.append(pos_info)
++            elif pos_info[0] < width - 2:
++                temp.append(pos_info)
++                if len(temp) > 1:
++                    s, e = temp[0][1][0], temp[1][1][1]
++                    if e - s <= width + 2:
++                        temp = [(e - s, (s, e))]
++                    else:
++                        split_pos.append(temp.pop(0))
++
++        if temp:
++            split_pos.append(temp[0])
++
++        # crop images with split_pos
++        line_res = []
++        if blank:
++            if len(split_pos) == 1:
++                pos_info = split_pos[0][1]
++                ymin, ymax = max(0, pos_info[0] - 2), min(h, pos_info[1] + 2)
++                return [[np.array(image.crop((0, ymin, pic_len, ymax))), (0, ymin, pic_len, ymax)]]
++
++            length = len(split_pos)
++            for i in range(length):
++                if i == 0:
++                    next_info = split_pos[i + 1]
++                    margin = min(next_info[1][0] - split_pos[i][1][1], 2)
++                    ymin, ymax = max(0, split_pos[i][1][0] - margin), split_pos[i][1][1] + margin
++                    sub = image.crop((0, ymin, pic_len, ymax))
++                elif i == length - 1:
++                    pre_info = split_pos[i - 1]
++                    margin = min(split_pos[i][1][0] - pre_info[1][1], 2)
++                    ymin, ymax = split_pos[i][1][0] - margin, min(h, split_pos[i][1][1] + margin)
++                    sub = image.crop((0, ymin, pic_len, ymax))
++                else:
++                    next_info = split_pos[i + 1]
++                    pre_info = split_pos[i - 1]
++                    margin = min(split_pos[i][1][0] - pre_info[1][1], next_info[1][0] - split_pos[i][1][0], 2)
++                    ymin, ymax = split_pos[i][1][0] - margin, split_pos[i][1][1] + margin
++                    sub = image.crop((0, ymin, pic_len, ymax))
++                line_res.append([np.array(sub), (0, ymin, pic_len, ymax)])
++        else:
++            for pos_info in split_pos:
++                sub = image.crop((0, pos_info[1][0], pic_len, pos_info[1][1]))
++                line_res.append([np.array(sub), (0, pos_info[1][0], pic_len, pos_info[1][1])])
++
++        return line_res
+ 
+-    def atomic_ocr(self, img_fp, cand_alphabet=None):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
++    def ocr_for_single_line(self, img_fp):
++        self._ensure_loaded()
++        if isinstance(img_fp, str):
++            if not os.path.isfile(img_fp):
++                raise FileNotFoundError(img_fp)
++            img = cv2.imread(img_fp, cv2.IMREAD_GRAYSCALE)
++        elif isinstance(img_fp, np.ndarray):
++            img = img_fp
++        else:
++            raise TypeError('Inappropriate argument type.')
++        res = self.ocr_for_single_lines([img])
++        return res[0]
+ 
+-        super().set_cand_alphabet(cand_alphabet)
++    def ocr_for_single_lines(self, img_list):
++        """
++        Batch recognize characters from a list of one-line images.
+ 
+-        return super().ocr(img_fp)
++        :param img_list: list of images, each with shape [height, width] or
++            [height, width, channel], values ranging from 0 to 255.
++        :return: list of list of chars, such as [['第', '一', '行'], ...]
++        """
++        self._ensure_loaded()
++        if len(img_list) == 0:
++            return []
++        img_list = [self._preprocess_img_array(img) for img in img_list]
+ 
+-    def atomic_ocr_for_single_line(self, img_fp, cand_alphabet=None):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
++        if self._static_width is not None:
++            return self._ocr_for_single_lines_static(img_list)
+ 
+-        super().set_cand_alphabet(cand_alphabet)
++        batch_size = len(img_list)
++        img_list, img_widths = self._pad_arrays(img_list)
+ 
+-        return super().ocr_for_single_line(img_fp)
++        prob = self._predict(np.ascontiguousarray(np.array(img_list, dtype='float32')))
++        # [T*batch_size, num_classes] -> [T, batch_size, num_classes]
++        prob = np.reshape(prob, (-1, batch_size, prob.shape[1]))
+ 
+-    def atomic_ocr_for_single_lines(self, img_list, cand_alphabet=None):
+-        if not self._model_loaded:
+-            self.init(*self._args)
+-            self._model_loaded = True
++        if self._cand_alph_idx is not None:
++            prob = prob * self._gen_mask(prob.shape)
+ 
+-        super().set_cand_alphabet(cand_alphabet)
++        max_width = max(img_widths)
++        res = []
++        for i in range(batch_size):
++            res.append(self._gen_line_pred_chars(prob[:, i, :], img_widths[i], max_width))
++        return res
+ 
+-        return super().ocr_for_single_lines(img_list)
++    def _ocr_for_single_lines_static(self, img_list):
++        """ANE path: the static-shape model takes one (1, 32, 640) input at a
++        time. Each crop is padded to the fixed width (wider crops — never
++        produced by the 1280px game screen — are scaled down); decoding uses
++        the crop's true width so padding never leaks characters."""
++        res = []
++        for img in img_list:
++            width = min(img.shape[2], self._static_width)
++            if img.shape[2] > self._static_width:
++                img = cv2.resize(img[0], (self._static_width, IMG_HEIGHT), interpolation=cv2.INTER_AREA)[np.newaxis, :, :]
++            elif img.shape[2] < self._static_width:
++                img = np.pad(img, ((0, 0), (0, 0), (0, self._static_width - img.shape[2])))
++            prob = self._predict(np.ascontiguousarray(img[np.newaxis, ...], dtype='float32'))
++            # Static N=1 output is [T, num_classes]; reshape to [T, 1, C] so the
++            # shared cand-mask + decode helpers apply as-is.
++            prob = np.reshape(prob, (-1, 1, prob.shape[-1]))
++            if self._cand_alph_idx is not None:
++                prob = prob * self._gen_mask(prob.shape)
++            res.append(self._gen_line_pred_chars(prob[:, 0, :], width, self._static_width))
++        return res
+ 
+-    def _assert_and_prepare_model_files(self):
+-        model_dir = self._model_dir
+-        model_files = [
+-            'label_cn.txt',
+-            '%s-%04d.params' % (self._model_file_prefix, self._model_epoch),
+-            '%s-symbol.json' % self._model_file_prefix,
+-        ]
+-        file_prepared = True
+-        for f in model_files:
+-            f = os.path.join(model_dir, f)
+-            if not os.path.exists(f):
+-                file_prepared = False
+-                logger.warning('can not find file %s', f)
+-                break
++    def _predict(self, batch):
++        return self._session.run(['probs'], {'data': batch})[0]
+ 
+-        if file_prepared:
+-            return
+-
+-        # Disable auto downloading cnocr models when model not found.
+-        # get_model_file(model_dir)
+-        logger.warning(f'Ocr model not prepared: {model_dir}')
+-        logger.warning(f'Required files: {model_files}')
+-        logger.critical('Please check if required files of pre-trained OCR model exist')
+-        raise RequestHumanTakeover
+-
+-    def _get_module(self, context):
+-        network, self._hp = gen_network(self._model_name, self._hp, self._net_prefix)
+-        hp = self._hp
+-        prefix = os.path.join(self._model_dir, self._model_file_prefix)
+-        data_names = ['data']
+-        data_shapes = [(data_names[0], (hp.batch_size, 1, hp.img_height, hp.img_width))]
+-        logger.info('Loading OCR model: %s' % self._model_dir)  # Change log appearance.
+-        mod = load_module(
+-            prefix,
+-            self._model_epoch,
+-            data_names,
+-            data_shapes,
+-            network=network,
+-            net_prefix=self._net_prefix,
+-            context=context,
+-        )
+-        return mod
++    def _gen_mask(self, prob_shape):
++        mask_shape = list(prob_shape)
++        mask_shape[1] = 1
++        mask = np.zeros(mask_shape, dtype='int8')
++        mask[:, :, self._cand_alph_idx] = 1
++        return mask
+ 
+     def _preprocess_img_array(self, img):
+         """
+-        :param img: image array with type mx.nd.NDArray or np.ndarray,
+-        with shape [height, width] or [height, width, channel].
+-        channel should be 1 (gray image) or 3 (color image).
+-
+-        :return: np.ndarray, with shape (1, height, width)
++        :param img: np.ndarray with shape [height, width] or
++            [height, width, channel], channel 1 or 3.
++        :return: np.ndarray with shape (1, height, width), float32 in [0, 1]
+         """
+-        # Resize image using `cv2.resize` instead of `mxnet.image.imresize`
+-        new_width = int(round(self._hp.img_height / img.shape[0] * img.shape[1]))
+-        img = cv2.resize(img, (new_width, self._hp.img_height))
++        if len(img.shape) == 3 and img.shape[2] == 3:
++            if img.dtype != np.dtype('uint8'):
++                img = img.astype('uint8')
++            # color to gray
++            img = np.array(Image.fromarray(img).convert('L'))
++        # Resize image using cv2.resize (same as the previous implementation)
++        new_width = int(round(IMG_HEIGHT / img.shape[0] * img.shape[1]))
++        img = cv2.resize(img, (new_width, IMG_HEIGHT))
+         img = np.expand_dims(img, 0).astype('float32') / 255.0
+         return img
+ 
++    @staticmethod
++    def _pad_arrays(img_list):
++        """Padding to make sure all the elements have the same width."""
++        img_widths = [img.shape[2] for img in img_list]
++        if len(img_list) <= 1:
++            return img_list, img_widths
++        max_width = max(img_widths)
++        pad_width = [(0, 0), (0, 0), (0, 0)]
++        padded_img_list = []
++        for img in img_list:
++            if img.shape[2] < max_width:
++                pad_width[2] = (0, max_width - img.shape[2])
++                img = np.pad(img, pad_width, 'constant', constant_values=0.0)
++            padded_img_list.append(img)
++        return padded_img_list, img_widths
++
+     def _gen_line_pred_chars(self, line_prob, img_width, max_img_width):
+         """
+         Get the predicted characters.
++
+         :param line_prob: with shape of [seq_length, num_classes]
+         :param img_width:
+         :param max_img_width:
+-        :return:
+         """
+         class_ids = np.argmax(line_prob, axis=-1)
+ 
+         class_ids *= np.max(line_prob, axis=-1) > 0.5  # Delete low confidence result
+ 
+         if img_width < max_img_width:
+-            comp_ratio = self._hp.seq_len_cmpr_ratio
++            comp_ratio = SEQ_LEN_CMPR_RATIO
+             end_idx = img_width // comp_ratio
+             if end_idx < len(class_ids):
+                 class_ids[end_idx:] = 0
+-        prediction, start_end_idx = CtcMetrics.ctc_label(class_ids.tolist())
++        prediction, _ = self._ctc_label(class_ids.tolist())
+         alphabet = self._alphabet
+         res = [alphabet[p] if alphabet[p] != '<space>' else ' ' for p in prediction]
+ 
+         return res
+ 
++    @staticmethod
++    def _ctc_label(p):
++        """
++        Iterates through p, identifying non-zero and non-repeating values,
++        and returns them in a list.
++
++        :param p: list of int
++        :return: list of int, list of (start_idx, end_idx)
++        """
++        ret = []  # each element consists of [label_id, start_idx, end_idx]
++        p1 = [0] + p
++        for i, _ in enumerate(p):
++            c1 = p1[i]
++            c2 = p1[i + 1]
++            if (c2 == 0 or c2 != c1) and c1 != 0 and len(ret) > 0:
++                ret[-1][-1] = i
++            if c2 == 0 or c2 == c1:
++                continue
++            ret.append([c2, i, -1])
++
++        if len(ret) == 0:
++            return [], []
++        if ret[-1][-1] < 0:
++            ret[-1][-1] = len(p)
++
++        label_ids = [ele[0] for ele in ret]
++        start_end_idx = [(ele[1], ele[2]) for ele in ret]
++        return label_ids, start_end_idx
++
++    """
++    Atomic version of the OCR methods above
++    handling set_cand_alphabet inside
++    """
++
++    def atomic_ocr(self, img_fp, cand_alphabet=None):
++        self._ensure_loaded()
++        self.set_cand_alphabet(cand_alphabet)
++        return self._ocr(img_fp)
++
++    def atomic_ocr_for_single_line(self, img_fp, cand_alphabet=None):
++        self._ensure_loaded()
++        self.set_cand_alphabet(cand_alphabet)
++        return self.ocr_for_single_line(img_fp)
++
++    def atomic_ocr_for_single_lines(self, img_list, cand_alphabet=None):
++        self._ensure_loaded()
++        self.set_cand_alphabet(cand_alphabet)
++        return self.ocr_for_single_lines(img_list)
++
+     def debug(self, img_list):
+         """
+-        Args:
+-            img_list: List of numpy array, (height, width)
++        Show the images feed to the OCR model.
++
++        :param img_list: list of numpy array, (height, width)
+         """
+-        self.init(*self._args)
++        self._ensure_loaded()
+         img_list = [(self._preprocess_img_array(img) * 255.0).astype(np.uint8) for img in img_list]
+         img_list, img_widths = self._pad_arrays(img_list)
+         image = cv2.hconcat(img_list)[0, :, :]
+diff --git a/module/ocr/rpc.py b/module/ocr/rpc.py
+index abaaa8ff..aa7a0459 100644
+--- a/module/ocr/rpc.py
++++ b/module/ocr/rpc.py
+@@ -1,28 +1,82 @@
+ import argparse
+ import multiprocessing
+ import pickle
++import socket
++import struct
+ 
+ from module.logger import logger
+ from module.webui.setting import State
+ 
+ process: multiprocessing.Process = None
+ 
++# 4-byte big-endian length prefix + pickle payload
++HEADER = struct.Struct('>I')
++
++
++def _recv_all(sock: socket.socket, length: int) -> bytes:
++    buf = bytearray()
++    while len(buf) < length:
++        chunk = sock.recv(length - len(buf))
++        if not chunk:
++            raise ConnectionError('Connection closed by peer')
++        buf.extend(chunk)
++    return bytes(buf)
++
++
++def _send_payload(sock: socket.socket, payload: bytes):
++    sock.sendall(HEADER.pack(len(payload)) + payload)
++
++
++class OcrRpcClient:
++    """Synchronous RPC client for the OCR server, over plain TCP socket."""
++
++    def __init__(self, address='127.0.0.1:22268', timeout=5):
++        self.timeout = timeout
++        host, _, port = address.rpartition(':')
++        self.host = host or '127.0.0.1'
++        self.port = int(port)
++        self.sock = None
++
++    def connect(self):
++        self.sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
++        self.sock.settimeout(self.timeout)
++
++    def close(self):
++        if self.sock is not None:
++            try:
++                self.sock.close()
++            except OSError:
++                pass
++            self.sock = None
++
++    def call(self, method, *args):
++        _send_payload(self.sock, pickle.dumps((method, args), protocol=pickle.HIGHEST_PROTOCOL))
++        header = _recv_all(self.sock, HEADER.size)
++        (length,) = HEADER.unpack(header)
++        payload = _recv_all(self.sock, length)
++        status, result = pickle.loads(payload)
++        if status == 'ok':
++            return result
++        raise OcrServerError(result)
++
++
++class OcrServerError(Exception):
++    pass
++
+ 
+ class ModelProxy:
+-    client = None
++    client: OcrRpcClient = None
+     online = True
+ 
+     @classmethod
+     def init(cls, address="127.0.0.1:22268"):
+-        import zerorpc
+-
+         logger.info(f"Connecting to OCR server {address}")
+-        cls.client = zerorpc.Client(timeout=5)
+-        cls.client.connect(f"tcp://{address}")
++        cls.client = OcrRpcClient(address=address)
+         try:
+-            cls.client.hello()
++            cls.client.connect()
++            cls.client.call('hello')
+             logger.info("Successfully connected to OCR server")
+-        except:
++        except Exception:
+             cls.online = False
+             logger.warning("Ocr server not running")
+ 
+@@ -37,136 +91,38 @@ class ModelProxy:
+     def __init__(self, lang) -> None:
+         self.lang = lang
+ 
+-    def ocr(self, img_fp):
+-        """
+-        Args:
+-            img_fp (np.ndarray):
+-
+-        Returns:
+-
+-        """
++    def _call(self, method, *args):
+         if self.online:
+-            img_str = img_fp.dumps()
+             try:
+-                return self.client("ocr", self.lang, img_str)
+-            except:
++                return self.client.call(method, self.lang, *args)
++            except Exception:
+                 self.online = False
+         from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).ocr(img_fp)
+-
+-    def ocr_for_single_line(self, img_fp):
+-        """
+-        Args:
+-            img_fp (np.ndarray):
++        return getattr(OCR_MODEL.__getattribute__(self.lang), method)(*args)
+ 
+-        Returns:
++    def ocr(self, img_fp):
++        return self._call('ocr', img_fp)
+ 
+-        """
+-        if self.online:
+-            img_str = img_fp.dumps()
+-            try:
+-                return self.client("ocr_for_single_line", self.lang, img_str)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).ocr_for_single_line(img_fp)
++    def ocr_for_single_line(self, img_fp):
++        return self._call('ocr_for_single_line', img_fp)
+ 
+     def ocr_for_single_lines(self, img_list):
+-        """
+-        Args:
+-            img_list (list[np.ndarray]):
+-
+-        Returns:
+-
+-        """
+-        if self.online:
+-            img_str_list = [img_fp.dumps() for img_fp in img_list]
+-            try:
+-                return self.client("ocr_for_single_lines", self.lang, img_str_list)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).ocr_for_single_lines(img_list)
++        return self._call('ocr_for_single_lines', img_list)
+ 
+     def set_cand_alphabet(self, cand_alphabet: str):
+-        if self.online:
+-            try:
+-                return self.client("set_cand_alphabet", self.lang, cand_alphabet)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).set_cand_alphabet(cand_alphabet)
++        return self._call('set_cand_alphabet', cand_alphabet)
+ 
+     def atomic_ocr(self, img_fp, cand_alphabet=None):
+-        """
+-        Args:
+-            img_fp (np.ndarray):
+-            cand_alphabet:
+-
+-        Returns:
+-
+-        """
+-        if self.online:
+-            img_str = img_fp.dumps()
+-            try:
+-                return self.client("atomic_ocr", self.lang, img_str, cand_alphabet)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).atomic_ocr(img_fp, cand_alphabet)
++        return self._call('atomic_ocr', img_fp, cand_alphabet)
+ 
+     def atomic_ocr_for_single_line(self, img_fp, cand_alphabet=None):
+-        """
+-        Args:
+-            img_fp (np.ndarray):
+-            cand_alphabet:
+-
+-        Returns:
+-
+-        """
+-        if self.online:
+-            img_str = img_fp.dumps()
+-            try:
+-                return self.client("atomic_ocr_for_single_line", self.lang, img_str, cand_alphabet)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).atomic_ocr_for_single_line(img_fp, cand_alphabet)
++        return self._call('atomic_ocr_for_single_line', img_fp, cand_alphabet)
+ 
+     def atomic_ocr_for_single_lines(self, img_list, cand_alphabet=None):
+-        """
+-        Args:
+-            img_list (list[np.ndarray]):
+-            cand_alphabet:
+-
+-        Returns:
+-
+-        """
+-        if self.online:
+-            img_str_list = [img_fp.dumps() for img_fp in img_list]
+-            try:
+-                return self.client("atomic_ocr_for_single_lines", self.lang, img_str_list, cand_alphabet)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).atomic_ocr_for_single_lines(img_list, cand_alphabet)
++        return self._call('atomic_ocr_for_single_lines', img_list, cand_alphabet)
+ 
+     def debug(self, img_list):
+-        """
+-        Args:
+-            img_list (list[np.ndarray]):
+-
+-        Returns:
+-
+-        """
+-        if self.online:
+-            img_str_list = [img_fp.dumps() for img_fp in img_list]
+-            try:
+-                return self.client("debug", self.lang, img_str_list)
+-            except:
+-                self.online = False
+-        from module.ocr.models import OCR_MODEL
+-        return OCR_MODEL.__getattribute__(self.lang).debug(img_list)
++        return self._call('debug', img_list)
+ 
+ 
+ class ModelProxyFactory:
+@@ -182,63 +138,84 @@ class ModelProxyFactory:
+         ModelProxy.close()
+ 
+ 
+-def start_ocr_server(port=22268):
+-    import zerorpc
+-    import zmq
+-    from module.ocr.al_ocr import AlOcr
+-    from module.ocr.models import OcrModel
+-
+-    class OCRServer(OcrModel):
+-        def hello(self):
+-            return "hello"
+-
+-        def ocr(self, lang, img_fp):
+-            img_fp = pickle.loads(img_fp)
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.ocr(img_fp)
+-
+-        def ocr_for_single_line(self, lang, img_fp):
+-            img_fp = pickle.loads(img_fp)
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.ocr_for_single_line(img_fp)
+-
+-        def ocr_for_single_lines(self, lang, img_list):
+-            img_list = [pickle.loads(img_fp) for img_fp in img_list]
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.ocr_for_single_lines(img_list)
+-
+-        def set_cand_alphabet(self, lang, cand_alphabet):
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.set_cand_alphabet(cand_alphabet)
+-
+-        def atomic_ocr(self, lang, img_fp, cand_alphabet):
+-            img_fp = pickle.loads(img_fp)
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.atomic_ocr(img_fp, cand_alphabet)
+-
+-        def atomic_ocr_for_single_line(self, lang, img_fp, cand_alphabet):
+-            img_fp = pickle.loads(img_fp)
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.atomic_ocr_for_single_line(img_fp, cand_alphabet)
+-
+-        def atomic_ocr_for_single_lines(self, lang, img_list, cand_alphabet):
+-            img_list = [pickle.loads(img_fp) for img_fp in img_list]
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.atomic_ocr_for_single_lines(img_list, cand_alphabet)
+-
+-        def debug(self, lang, img_list):
+-            img_list = [pickle.loads(img_fp) for img_fp in img_list]
+-            cnocr: AlOcr = self.__getattribute__(lang)
+-            return cnocr.debug(img_list)
+-
+-    server = zerorpc.Server(OCRServer())
++class OCRServer:
++    def __init__(self):
++        from module.ocr.models import OcrModel
++        self._models = OcrModel()
++
++    def _model(self, lang):
++        from module.ocr.al_ocr import AlOcr
++        cnocr: AlOcr = self._models.__getattribute__(lang)
++        return cnocr
++
++    def hello(self):
++        return "hello"
++
++    def ocr(self, lang, img_fp):
++        return self._model(lang).ocr(img_fp)
++
++    def ocr_for_single_line(self, lang, img_fp):
++        return self._model(lang).ocr_for_single_line(img_fp)
++
++    def ocr_for_single_lines(self, lang, img_list):
++        return self._model(lang).ocr_for_single_lines(img_list)
++
++    def set_cand_alphabet(self, lang, cand_alphabet):
++        return self._model(lang).set_cand_alphabet(cand_alphabet)
++
++    def atomic_ocr(self, lang, img_fp, cand_alphabet):
++        return self._model(lang).atomic_ocr(img_fp, cand_alphabet)
++
++    def atomic_ocr_for_single_line(self, lang, img_fp, cand_alphabet):
++        return self._model(lang).atomic_ocr_for_single_line(img_fp, cand_alphabet)
++
++    def atomic_ocr_for_single_lines(self, lang, img_list, cand_alphabet):
++        return self._model(lang).atomic_ocr_for_single_lines(img_list, cand_alphabet)
++
++    def debug(self, lang, img_list):
++        return self._model(lang).debug(img_list)
++
++
++def _handle_connection(server: OCRServer, conn: socket.socket):
+     try:
+-        server.bind(f"tcp://*:{port}")
+-    except zmq.error.ZMQError:
+-        logger.error(f"Ocr server cannot bind on port {port}")
+-        return
+-    logger.info(f"Ocr server listen on port {port}")
+-    server.run()
++        while True:
++            header = _recv_all(conn, HEADER.size)
++            if len(header) < HEADER.size:
++                break
++            (length,) = HEADER.unpack(header)
++            payload = _recv_all(conn, length)
++            method, args = pickle.loads(payload)
++            try:
++                result = getattr(server, method)(*args)
++                _send_payload(conn, pickle.dumps(('ok', result), protocol=pickle.HIGHEST_PROTOCOL))
++            except Exception as e:
++                logger.exception(e)
++                _send_payload(conn, pickle.dumps(('error', str(e)), protocol=pickle.HIGHEST_PROTOCOL))
++    except (ConnectionError, OSError):
++        pass
++    finally:
++        try:
++            conn.close()
++        except OSError:
++            pass
++
++
++def start_ocr_server(port=22268):
++    server = OCRServer()
++    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listen_sock:
++        listen_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
++        try:
++            listen_sock.bind(('0.0.0.0', port))
++        except OSError:
++            logger.error(f"Ocr server cannot bind on port {port}")
++            return
++        listen_sock.listen()
++        logger.info(f"Ocr server listen on port {port}")
++        while True:
++            conn, _ = listen_sock.accept()
++            import threading
++            t = threading.Thread(target=_handle_connection, args=(server, conn), daemon=True)
++            t.start()
+ 
+ 
+ def start_ocr_server_process(port=22268):

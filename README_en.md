@@ -1,0 +1,178 @@
+**[简体中文](README.md) | English**
+
+# ALAS Launcher — a native macOS Swift launcher for AzurLaneAutoScript
+
+[![CI](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-lightgrey.svg)](#quick-start)
+
+![ALAS Launcher overview window: task lanes, engine status and emulator controls (native SwiftUI)](assets/readme/swift-overview-en.webp)
+
+For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the old Tauri/WebView shell and automates the whole chain — prepare the Python environment → sync upstream with a minimal patch queue → start the local bridge → native controls — with a menu-bar popover and emulator fleet management. This repository is the macOS-native rewrite (GPLv3 derivative) of the cross-platform launcher [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher): all upstream changes live in `patches/` with atomic rollback on a failed sync. macOS 26+ only (verified on Apple Silicon / macOS 27.3); no prebuilt package — build locally with Xcode and uv.
+
+<p align="center"><img src="assets/readme/swift-tray-en.webp" width="56%" alt="Menu-bar popover: ALAS scheduler status, task list and start/stop toggle"></p>
+
+`scripts/build_install_mac.sh --release` builds and installs `/Applications/Alas.app` (see [Quick start](#quick-start)).
+
+## Features
+
+- **Native UI**: SwiftUI + AppKit main window, dedicated settings window, and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden); `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active.
+- **Managed runtime**: the `.app` bundle is read-only. At first launch the app creates a `uv`-managed venv from `python-env/uv.lock`, clones `LmeSzinc/master`, applies the patch queue, and projects a `runtime/` directory of symlinks for ALAS. Updates run from inside the app.
+- **Minimal patch queue with atomic rollback**: every upstream change lives in `patches/` (9 patches at the moment). A failed sync rolls back to the last good commit and patch bundle snapshot.
+- **Emulator fleet control**: scans AVDs, starts/stops them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds).
+- **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (8 tools); OCR backend selectable between CPU (default) and ANE/CoreML.
+- **Operations and diagnostics**: log terminal with day/size retention, multi-instance configuration, update and rollback status, and a diagnostics page.
+
+## Quick start
+
+**Requirements**
+
+- macOS 26 or later (verified on Apple Silicon / macOS 27.3 only)
+- Xcode and command line tools (Swift 6 toolchain), [xcodegen](https://github.com/yonaskolb/XcodeGen), [uv](https://docs.astral.sh/uv/), git
+- Optional: Android SDK (`emulator` and `adb`; defaults to `~/Library/Android/sdk`, override with `ANDROID_HOME` / `ANDROID_SDK_ROOT`)
+
+**Build and install**
+
+```bash
+scripts/build_install_mac.sh --release   # build, sign, and install /Applications/Alas.app
+scripts/build_install_mac.sh --dev       # dev profile: AlasDev.app (moe.taiho.alas.dev, port 22367)
+```
+
+The script generates `Alas.xcodeproj` with `xcodegen`, builds with `xcodebuild`, auto-selects an `Apple Development` identity from the keychain to sign and verify, and installs into `/Applications`. Pass `--identity NAME` or set `SIGN_IDENTITY` to choose an identity; `--no-install` stops after signing. It never touches `/Applications/AzurLaneAutoScript.app`.
+
+The first launch downloads the upstream repository and installs Python dependencies, which can take a few minutes; once ready, the bridge listens on `127.0.0.1:22267` and the UI shows the engine status. No prebuilt release is published; build locally.
+
+**Migrating from the legacy app**
+
+```bash
+scripts/migrate_from_legacy.sh --dry-run   # preview
+scripts/migrate_from_legacy.sh            # read-only copy of configs, models, and settings
+```
+
+Migration only reads the legacy `/Applications/AzurLaneAutoScript.app` and its settings file and never modifies the legacy app. Existing files in the target are skipped unless `--force` is given. Both apps use port `22267` by default — do not run them at the same time.
+
+## How it works
+
+1. **Prepare**: on first launch the app creates `venv/`, `upstream/`, `config/`, `models/`, `state/`, and `runtime/` under `~/Library/Application Support/Alas/`, installing locked dependencies with `uv sync --frozen`.
+2. **Sync**: fetches `LmeSzinc/AzurLaneAutoScript` `master` and applies the patches listed in `patches/manifest.json` with `git apply --3way` on a clean upstream checkout; on failure it rolls back to `last_good_sha` and `state/last_good_patch_bundle/`.
+3. **Start bridge**: launches `python -m alas_bridge` with `runtime/` as its working directory, bound to `127.0.0.1` only, with a bearer token stored in `state/runtime.json`.
+4. **Interact**: the Swift side uses the local HTTP + SSE API to inspect and control ALAS and the emulator fleet; configuration, logs, instances, and updates are driven from the native UI.
+
+The bridge, patches, and dependency manifest are fixed inside the `.app`; mutable configuration, models, logs, venv, and the upstream clone live in the user data directory. Rebuilding or re-signing the app does not reset system permissions such as notification authorization.
+
+## Architecture and layout
+
+```text
+Sources/AlasCore/         Swift domain core: paths/settings, upstream sync and patches,
+                          runtime projection, bridge client, process control, emulator
+                          fleet, log retention, notifications
+Sources/AlasApp/          SwiftUI + AppKit UI, menu bar, settings, App Nap/activation policy
+Tests/AlasCoreTests/      Swift unit tests
+bridge/alas_bridge/       Local FastAPI + SSE bridge, BridgedAlas adapter, MCP stdio server
+bridge/tests/             Python bridge tests (pytest)
+patches/                  manifest.json, minimal upstream patches, assets_overlay/
+python-env/               pyproject.toml + uv.lock (no venv committed)
+Support/                  entitlements, copy_resources.sh, xcodegen-generated Info.plist config
+scripts/                  build_install_mac.sh, migrate_from_legacy.sh,
+                          verify_patches.sh, phase0_gate.sh
+.github/workflows/        ci.yml (Swift + bridge + docs), upstream-canary.yml
+```
+
+The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30 when the observation window closed early; history remains only in the local backup outside the repository.
+
+**Runtime layout** (production profile; the dev profile replaces `Alas` with `Alas-Dev`, uses port `22367` and bundle ID `moe.taiho.alas.dev`)
+
+| Path | Contents |
+| --- | --- |
+| `~/Library/Application Support/Alas/upstream/` | `LmeSzinc/AzurLaneAutoScript` clone with patches applied |
+| `~/Library/Application Support/Alas/venv/` | `uv`-managed Python environment |
+| `~/Library/Application Support/Alas/config/` | `alas.json` and multi-instance configs |
+| `~/Library/Application Support/Alas/models/` | OCR weights (64 MB ONNX + ANE) |
+| `~/Library/Application Support/Alas/state/` | `settings.json`, `runtime.json`, `sync_state.json`, `last_failure.json`, `last_good_patch_bundle/` |
+| `~/Library/Application Support/Alas/runtime/` | bridge working-directory projection (config/logs/upstream symlinks) |
+| `~/Library/Logs/Alas/` | `YYYY-MM-DD_<instance>.txt`, `error/<ts>/`, `bridge.log`, and `shell.log` (shell logs, 5 MB × 3 rotation) |
+
+## FAQ
+
+### How does this differ from upstream swordfeng/alas-launcher and from official ALAS?
+Official ALAS (LmeSzinc/AzurLaneAutoScript) asks you to set up the Python environment yourself; upstream [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) is a Tauri 2-based cross-platform shell (Windows / macOS / Linux). This repository is a native Swift rewrite for macOS 26: SwiftUI + AppKit UI, a managed `uv` venv, a minimal patch queue (`patches/`) with atomic rollback, a menu-bar popover and emulator fleet management — Windows / Linux are no longer supported (see [Limitations and troubleshooting](#limitations-and-troubleshooting)).
+
+### Are Intel Macs or older macOS versions supported?
+macOS 26 or later only, currently verified only on Apple Silicon / macOS 27.3; no prebuilt package — build locally with Xcode and uv. On older systems use upstream swordfeng/alas-launcher or official ALAS.
+
+### Do I need Docker?
+No. The first launch creates a venv in the user data directory with `uv` and installs locked dependencies from `python-env/uv.lock`; Docker and a system Python are not required.
+
+### Will it touch my existing /Applications/AzurLaneAutoScript.app or old config?
+No. The build script and migration tool are read-only on the legacy app and never touch `/Applications/AzurLaneAutoScript.app`. Migration runs via `scripts/migrate_from_legacy.sh` (skips existing target files by default). Both apps default to port `22267`; do not run them at the same time.
+
+### What is downloaded on first launch, and how long does it take?
+The app clones the `LmeSzinc/AzurLaneAutoScript` upstream repository and installs Python dependencies with `uv sync --frozen`, which can take several minutes. OCR weights (ONNX/ANE) are not shipped with the repository; place them in the data directory `models/`. Once ready, the bridge listens on `127.0.0.1:22267`.
+
+### How do I go back to the legacy app? What if a sync or patch fails?
+Quit `Alas.app` and launch `/Applications/AzurLaneAutoScript.app` directly to fall back (both default to port `22267`). A failed upstream sync or patch apply rolls back atomically to `last_good_sha` and the patch snapshot; see the [Rollback manual](#rollback-manual).
+
+## Development and tests
+
+```bash
+swift test
+
+cd python-env && uv sync --frozen
+uv run --project python-env --frozen ruff check bridge/
+uv run --project python-env --frozen pyright bridge/
+uv run --project python-env --frozen pytest bridge/tests/ -q
+
+scripts/verify_patches.sh                 # prove patches apply and import on clean upstream
+bash scripts/phase0_gate.sh               # full Phase 0 gate (clone upstream + patches + smoke + bridge tests)
+```
+
+CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again.
+
+## Patch maintenance
+
+- **Single source of truth**: all upstream changes live in `patches/`. `patches/manifest.json` records `upstream_base` and each patch's `id`, `file`, `summary`, `source_commit`, `upstream_status`, `assets_overlay`, and `hotfix_refs`.
+- **Adding or changing a patch**: generate a minimal patch from clean upstream as `patches/NNN-topic.patch`, register it in `manifest.json` with its source commit and whether it waits for upstream, then run `scripts/verify_patches.sh` and `pytest bridge/tests/ -q`; keep CI green.
+- **Retiring patches**: once upstream merges a fix, remove it from the manifest and directory and keep only the hotfixes still needed. Prefer upstream PRs to avoid fork growth.
+- **Runtime behavior**: the app reapplies patches onto a clean upstream checkout on launch or manual update. Do not edit `upstream/` by hand — changes are reset by the next sync.
+- **Weights**: ONNX/ANE weights are not committed; they live in the data directory `models/` and are passed via `ALAS_OCR_MODEL_DIR` and `ALAS_OCR_BACKEND` (`cpu` / `ane`).
+
+## MCP server
+
+The local stdio MCP server lives at `/Applications/Alas.app/Contents/Resources/mcp/mcp_server.py` (no third-party dependencies, Python 3.11+). Copy the client JSON configuration from Settings → MCP & Diagnostics; the server reads the port and bearer token from `state/runtime.json` and calls the loopback `127.0.0.1/api/v1` bridge. Tools: `alas_health`, `alas_instances`, `alas_scheduler_status`, `alas_scheduler_start`, `alas_scheduler_stop`, `alas_notify`, `alas_logs`, `alas_schema`.
+
+## Rollback manual
+
+### Migration status (migrated 2026-12-27; observation window closed early on 2026-12-30)
+
+This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to the pure Swift native shell. The active code is `Sources/`, `bridge/`, `patches/`, and `python-env/`. The old Rust/Tauri files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30; history remains only in the local backup outside the repository.
+
+### 1. Fall back to the legacy app
+
+1. Quit `/Applications/Alas.app` completely (menu-bar icon → Quit, or `⌘Q`).
+2. Launch `/Applications/AzurLaneAutoScript.app`. Migration is read-only for the legacy app, configs, and settings, so the legacy app remains usable as-is.
+3. Both apps use port `22267` by default; make sure the new app has exited before starting the legacy one, and do not run both launchers against the same emulator fleet at once.
+
+### 2. Upstream sync or patch failure
+
+- Updates are atomic: if any step after touching the working tree fails (fetch, patch apply, import check), the app runs `git reset --hard` to `last_good_sha` and restores the patch snapshot in `state/last_good_patch_bundle/`. The Updates page reports the failure and rollback outcome.
+- Check `~/Library/Logs/Alas/bridge.log` and the error on the Updates page. If upstream changed, update the patch per [Patch maintenance](#patch-maintenance), verify it, then trigger the update again.
+- Do not edit `~/Library/Application Support/Alas/upstream/` directly: manual edits are overwritten or fail validation on the next sync.
+
+### 3. App binary or data recovery
+
+- **Binary rollback**: check out the last known-good commit (or historical tag) and re-run `scripts/build_install_mac.sh --release` to overwrite `/Applications/Alas.app`; alternatively use section 1 to return to the legacy app immediately.
+- **Config and state backups**: back up `~/Library/Application Support/Alas/config/` and `state/settings.json` before manual edits. `state/runtime.json` is rewritten when the engine starts.
+- **Full runtime rebuild**: quit the app, rename `~/Library/Application Support/Alas/` (keep a copy of `config/`) and `~/Library/Logs/Alas/` to a backup location, then relaunch. The app re-clones upstream, builds the venv, and writes default state; delete the old backup once verified.
+
+## Limitations and troubleshooting
+
+- macOS 26+ only; no Windows / Linux support, and no prebuilt release or automatic app-binary updates (upstream content updates automatically).
+- System permissions such as notification authorization live in TCC; rebuilding or re-signing the same bundle ID does not reset them. Re-enable a denied permission in System Settings.
+- The menu-bar icon stays active after the main window is closed; use the menu-bar menu to quit completely.
+- The emulator tier defaults to `manual`; `selfheal` auto-revives crashed emulators and halts for manual start if they crash repeatedly within 300 seconds. Starting emulators is blocked while `MaaEnd.app` is running.
+- Slow first launch or waiting UI: check `~/Library/Logs/Alas/bridge.log`; it is usually `uv sync` or the upstream clone.
+- Shell self-diagnostics: switch the log terminal between `ALAS | Shell`; shell logs go to `~/Library/Logs/Alas/shell.log` (5 MB × 3 rotation). In Settings → MCP & Diagnostics you can change the log level (DEBUG/INFO/WARNING/ERROR), reveal the shell log file, and inspect the latest failure snapshot (`state/last_failure.json`, including the last 2 KB of `bridge.log`).
+- No AVDs listed: confirm `~/.android/avd/*.ini` exists (or set `ANDROID_AVD_HOME`) and the Android SDK path is correct, then rescan from the Emulators page.
+- Port conflict: change the port in Settings → General (applies on next engine start), or quit whatever else occupies `22267`.
+
+## License
+
+This project is licensed under GPLv3, with thanks to [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) and [LmeSzinc/AzurLaneAutoScript](https://github.com/LmeSzinc/AzurLaneAutoScript).

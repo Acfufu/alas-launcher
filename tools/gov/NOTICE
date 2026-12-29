@@ -1,0 +1,14 @@
+repo-governance-kit
+Copyright 2026 Acfufu
+Source: https://github.com/Acfufu/repo-governance-kit
+
+This product includes software developed cleanly for cross-repository
+engineering governance under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
+When redistributing the vendored scripts in `core/` or `tools/gov/`,
+retain this NOTICE file, the Apache-2.0 LICENSE file, and the
+copyright/SPDX headers in each source file per Section 4 of the License.
+
+Methodology and operational lessons were distilled from production
+workflows in zcode-prism (https://github.com/Acfufu/zcode-prism).

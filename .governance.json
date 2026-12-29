@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "profile": "standard",
+  "lang": "en",
+  "project": {
+    "name": "alas-launcher",
+    "sourceRoots": [
+      "Sources/",
+      "bridge/",
+      "patches/"
+    ],
+    "generatedPaths": [
+      ".build/**",
+      "build/**",
+      "target/**",
+      "DerivedData/**"
+    ],
+    "uiPaths": [],
+    "releaseCommitRegex": "^(?:chore\\(release\\):\\s*v|alas-launcher v)(\\d+\\.\\d+\\.\\d+)"
+  },
+  "memory": {
+    "agents": "AGENTS.md",
+    "claude": "CLAUDE.md",
+    "decisions": "docs/DECISIONS.md",
+    "facts": "docs/FACTS.md",
+    "handoff": "HANDOFF.md",
+    "requireDecisions": true,
+    "requireClaudeWiring": true,
+    "claudeMustNotImport": [
+      "DECISIONS.md",
+      "FACTS.md"
+    ],
+    "lessons": {
+      "path": "LESSONS.md",
+      "maxLines": 150,
+      "warnLines": 135,
+      "chronicDays": 3,
+      "acuteHits": 3
+    }
+  },
+  "retro": {
+    "reworkWindowHours": 72,
+    "requireNotRunForRoots": [
+      "Sources/",
+      "bridge/",
+      "patches/"
+    ],
+    "auditVerification": true,
+    "verifySignalRegex": "\\b(?:check|tests?|suites?|asserts?|red\\s*check|break\\s*check|ran:|verified|passed|swift\\s+test)\\b|离线|活体",
+    "notRunSignalRegex": "\\bnot\\s*run\\b|未验证|未运行"
+  },
+  "hygiene": {
+    "forbiddenTrackedPatterns": [
+      {
+        "regex": "(?:^|/)\\.env(?:\\..+)?$",
+        "tag": "secret-env"
+      },
+      {
+        "regex": "(?:^|/)[^/]+\\.(?:key|pem|p12|sqlite|sqlite-wal|sqlite-shm|log)$",
+        "tag": "sensitive-local-artifact"
+      }
+    ],
+    "zeroDependencyRoots": [],
+    "requiredCommunityFiles": []
+  },
+  "versionSync": {
+    "enabled": false,
+    "source": {
+      "path": "Package.swift",
+      "regex": "^version\\s*=\\s*\"([^\"]+)\""
+    },
+    "targets": []
+  },
+  "licenseSync": {
+    "enabled": false,
+    "spdxId": "GPL-3.0",
+    "conflictRegex": "",
+    "files": [
+      "LICENSE",
+      "README.md"
+    ]
+  },
+  "workflows": {
+    "enforcePrNotRun": false,
+    "enforceCiReleaseAlignment": false,
+    "enforceWorkflowSecurity": false,
+    "prTemplate": ".github/PULL_REQUEST_TEMPLATE.md",
+    "prTriageWorkflow": ".github/workflows/pr-triage.yml",
+    "ciWorkflow": ".github/workflows/ci.yml",
+    "releaseWorkflow": ".github/workflows/release.yml"
+  },
+  "runner": {
+    "toolsDir": "tools/gov",
+    "testDir": "tests",
+    "testFileSuffix": "-test.mjs",
+    "fastCmd": "node tools/gov/check-runner.mjs --fast",
+    "syntax": {
+      "jsRoots": [
+        "tools/gov"
+      ],
+      "shellScripts": [
+        ".githooks/pre-commit"
+      ],
+      "bashScripts": [
+        "scripts/assemble_bundle.sh",
+        "scripts/build_install_mac.sh",
+        "scripts/canary_check.sh",
+        "scripts/migrate_from_legacy.sh",
+        "scripts/phase0_gate.sh",
+        "scripts/verify_patches.sh"
+      ],
+      "powershellScripts": [],
+      "pythonRoots": []
+    },
+    "suites": []
+  },
+  "kit": {
+    "name": "repo-governance-kit",
+    "version": "0.1.0",
+    "repository": "https://github.com/Acfufu/repo-governance-kit"
+  }
+}

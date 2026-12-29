@@ -1,0 +1,129 @@
+name: Upstream Canary
+
+# Daily canary against unmodified LmeSzinc/master: proves the patch queue still
+# applies via `git apply --3way` on a fresh upstream checkout (recording the
+# first failing patch), runs the key-entry import smoke, and keeps the bridge
+# gates (ruff / pyright / pytest) green. Bridge integration tests run against
+# the patched checkout; model-dependent OCR tests skip on the runner because
+# OCR weights are not present. On patch conflict or contract break the job
+# maintains a single `upstream-canary` issue; a later green run closes it.
+on:
+  workflow_dispatch:
+  schedule:
+    # 03:00 UTC daily
+    - cron: "0 3 * * *"
+  push:
+    branches: [main, "feat/**"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  upstream-canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync locked python-env
+        run: |
+          cd python-env
+          uv sync --frozen
+
+      - name: Fresh upstream clone (LmeSzinc/master)
+        run: |
+          rm -rf "$RUNNER_TEMP/upstream"
+          for attempt in 1 2 3; do
+            # blob:none partial clone keeps CI fast while full history/trees
+            # stay available; missing blobs are lazily fetched for the
+            # checkout and for `git apply --3way`'s base blobs.
+            if git clone --quiet --filter=blob:none --no-tags \
+                --single-branch --branch master \
+                https://github.com/LmeSzinc/AzurLaneAutoScript.git \
+                "$RUNNER_TEMP/upstream"; then
+              break
+            fi
+            rm -rf "$RUNNER_TEMP/upstream"
+            if [ "$attempt" = "3" ]; then
+              echo "fresh upstream clone failed after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          git -C "$RUNNER_TEMP/upstream" rev-parse HEAD
+
+      - name: Verify patch queue on clean upstream
+        id: verify
+        env:
+          ALAS_PYTHON: ${{ github.workspace }}/python-env/.venv/bin/python
+        run: |
+          set -o pipefail
+          bash scripts/verify_patches.sh "$RUNNER_TEMP/upstream" 2>&1 | tee "$RUNNER_TEMP/verify.log"
+
+      - name: Bridge ruff
+        run: uv run --project python-env --frozen ruff check bridge/
+
+      - name: Bridge pyright
+        run: uv run --project python-env --frozen pyright bridge/
+
+      - name: Bridge tests
+        id: bridge_tests
+        env:
+          ALAS_BRIDGE_TEST_SANDBOX: ${{ runner.temp }}/upstream
+        run: uv run --project python-env --frozen pytest bridge/tests/ -q
+
+      - name: Report upstream-canary failure
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && (steps.verify.outcome == 'failure' || steps.bridge_tests.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh label create upstream-canary --color B60205 --description "Upstream canary failure" >/dev/null 2>&1 || true
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "Upstream canary failed on \`${GITHUB_REF_NAME}\` @ \`${GITHUB_SHA}\`."
+            echo
+            echo "- Run: ${run_url}"
+          } > "$RUNNER_TEMP/issue_body.md"
+          if [ -f "$RUNNER_TEMP/verify.log" ]; then
+            {
+              echo "- Patch queue failure (first failing patch named below):"
+              echo '```'
+              tail -n 40 "$RUNNER_TEMP/verify.log"
+              echo '```'
+            } >> "$RUNNER_TEMP/issue_body.md"
+          fi
+          if [ -d "$RUNNER_TEMP/upstream/.git" ]; then
+            {
+              echo "- Upstream HEAD: $(git -C "$RUNNER_TEMP/upstream" rev-parse HEAD)"
+              echo "- Recent upstream commits:"
+              echo '```'
+              git -C "$RUNNER_TEMP/upstream" log -n 5 --oneline
+              echo '```'
+            } >> "$RUNNER_TEMP/issue_body.md"
+          fi
+          issue_number="$(gh issue list --label upstream-canary --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$issue_number" ]; then
+            gh issue edit "$issue_number" --body-file "$RUNNER_TEMP/issue_body.md"
+          else
+            gh issue create --title "upstream-canary: patch queue or contract broken" --label upstream-canary --body-file "$RUNNER_TEMP/issue_body.md"
+          fi
+
+      - name: Close upstream-canary issue after recovery
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          issue_number="$(gh issue list --label upstream-canary --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$issue_number" ]; then
+            run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            gh issue comment "$issue_number" --body "Upstream canary is green again on ${GITHUB_REF_NAME} @ ${GITHUB_SHA} (${run_url}). Closing."
+            gh issue close "$issue_number"
+          fi

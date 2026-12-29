@@ -1,0 +1,136 @@
+diff --git a/module/island/production.py b/module/island/production.py
+index c1e40b22..7b914003 100644
+--- a/module/island/production.py
++++ b/module/island/production.py
+@@ -22,6 +22,7 @@ from module.island_handler.restaurant_config import (
+ from module.logger import logger
+ from module.map_detection.utils import Points
+ from module.ui.page import page_island, page_island_manage
++from module.ui_white.assets import BACK_ARROW_WHITE
+ 
+ 
+ ANCHOR_AREA = (452, 7, 481, 36)
+@@ -36,6 +37,8 @@ SLOT_DELTA = (95 - 1/3, 0)
+ TICK_AREA = (30, 35, 52, 51)
+ TICK_SEARCH_AREA = area_pad(TICK_AREA, pad=-2)
+ CHARACTER_SELECT_TITLE_AREA = (515, 144, 765, 202)
++# Inside the blue dispatch button of the slot setup window, clear of its caption text
++PRODUCT_DISPATCH_BUTTON_AREA = (500, 605, 560, 645)
+ 
+ # Dedicated place skills, then shared skills. Names within each pool are unordered;
+ # the production dock sorts candidates by their current working efficiency.
+@@ -280,6 +283,13 @@ class IslandProduction(IslandRecipe, IslandDock):
+     def is_enter_window_shown(self):
+         return self.image_color_count(CHARACTER_SELECT_TITLE_AREA, (62, 193, 255), threshold=30, count=6000)
+ 
++    def is_product_select_shown(self):
++        # The slot setup window (choose product + worker) does not match the
++        # worker-select title probe, but always carries the bright-blue dispatch
++        # button. An emptied slot re-opened this window after its reward was
++        # claimed and starved the claim loop (GameStuckError, error/1794643049874).
++        return self.image_color_count(PRODUCT_DISPATCH_BUTTON_AREA, (57, 189, 255), threshold=30, count=2000)
++
+     def _get_production_slot_button(self, slot_id):
+         place_id = DIC_ISLAND_SLOT[slot_id]['place']
+         grid = self.slot_grids.get(place_id)
+@@ -307,6 +317,8 @@ class IslandProduction(IslandRecipe, IslandDock):
+         for _ in self.loop():
+             if self.handle_island_additional():
+                 continue
++            if self.is_product_select_shown() and self.appear_then_click(BACK_ARROW_WHITE, offset=(20, 20), interval=2):
++                continue
+             if self._production_popup_shown():
+                 self.device.click(ISLAND_CLICK_SAFE_AREA)
+                 continue
+diff --git a/module/island/ui.py b/module/island/ui.py
+index 29b65e6e..6dcb58da 100644
+--- a/module/island/ui.py
++++ b/module/island/ui.py
+@@ -241,11 +241,12 @@ class IslandUI(UI):
+         self.device.drag(start, end, point_random=(0, 0, 0, 0), shake=(0, 0), shake_random=(0, 0, 0, 0),
+                          hold_duration=hold, name=name)
+ 
+-    def ui_back(self, check_button, appear_button=None, offset=(30, 30), retry_wait=10, skip_first_screenshot=False):
++    def ui_back(self, check_button, appear_button=None, offset=(30, 30), retry_wait=10, skip_first_screenshot=False, additional=None):
+         return self.ui_click(
+             click_button=BACK_ARROW_WHITE,
+             check_button=check_button,
+             appear_button=appear_button,
++            additional=additional,
+             offset=offset,
+             retry_wait=retry_wait,
+             skip_first_screenshot=skip_first_screenshot,
+diff --git a/module/island_handler/recipe.py b/module/island_handler/recipe.py
+index 10aceff5..9ee3203d 100644
+--- a/module/island_handler/recipe.py
++++ b/module/island_handler/recipe.py
+@@ -831,11 +831,11 @@ class IslandRecipe(IslandExchange, IslandShop):
+                         success = False
+                         continue
+                     delta = real_count * counter[1] - available_stock
+-                    self.ui_back(check_button=page_island_manage.check_button)
++                    self.ui_back(check_button=page_island_manage.check_button, additional=self.handle_island_additional)
+                     self.ui_goto_island_shop()
+                     exchange_success = super().island_shop_exchange(
+                         {ingredient_key: delta}, keep=self.get_fish_keep_items())
+-                    self.ui_back(check_button=page_island.check_button)
++                    self.ui_back(check_button=page_island.check_button, additional=self.handle_island_additional)
+                     raise IslandProductionRestart(item_id=ingredient_key, success=exchange_success)
+                 if ingredient_key in DIC_ISLAND_SHOP_ITEM_TO_RECIPE:
+                     if ingredient_key in failed_buy_items:
+@@ -848,7 +848,7 @@ class IslandRecipe(IslandExchange, IslandShop):
+                         continue
+                     if ingredient_key == 3004:  # flour cannot be bought via jumping page, need to go to shop page to buy
+                         logger.info('Jumping to shop to buy flour')
+-                        self.ui_back(check_button=page_island_manage.check_button)
++                        self.ui_back(check_button=page_island_manage.check_button, additional=self.handle_island_additional)
+                         self.ui_goto_island_shop()
+                         isolated = False
+                     else:
+@@ -858,9 +858,9 @@ class IslandRecipe(IslandExchange, IslandShop):
+                     buy_success = super().island_shop_buy({ingredient_key: delta}, isolated=isolated)
+                     success = buy_success and success
+                     if not isolated:
+-                        self.ui_back(check_button=page_island.check_button)
++                        self.ui_back(check_button=page_island.check_button, additional=self.handle_island_additional)
+                         raise IslandProductionRestart(item_id=ingredient_key, success=buy_success)
+-                    self.ui_back(check_button=self.is_in_recipe_menu)
++                    self.ui_back(check_button=self.is_in_recipe_menu, additional=self.handle_island_additional)
+                     if not success:
+                         logger.warning(
+                             f'Failed to buy ingredient {item_name_with_id(ingredient_key)} from shop, '
+diff --git a/module/island_handler/shop.py b/module/island_handler/shop.py
+index 6d843b1a..f3caed32 100644
+--- a/module/island_handler/shop.py
++++ b/module/island_handler/shop.py
+@@ -5,6 +5,7 @@ from jellyfish import levenshtein_distance
+ import module.config.server as server
+ from module.base.button import ButtonGrid
+ from module.base.decorator import cached_property
++from module.base.timer import Timer
+ from module.island.data import DIC_ISLAND_SHOP, DIC_ISLAND_SHOP_ITEM_TO_RECIPE, DIC_ISLAND_SHOP_RECIPE
+ from module.island.utils import (
+     get_configured_season, get_shop_recipe_data, is_shop_recipe_available, item_name_with_id,
+@@ -205,14 +206,21 @@ class IslandShop(IslandShopUI):
+             if self.appear(BACK_ARROW_WHITE, offset=(20, 20), interval=2):
+                 self.device.click(button)
+         self.island_shop_buy_ensure_amount(amount)
++        # A purchase always lands on a success popup that only closes on a blank
++        # click, and it renders about 2s after the confirm click -- late enough
++        # for the back arrow to reappear first. Hold the exit for a grace window
++        # so the popup gets handled here; breaking early left it starving every
++        # wait in the caller's ui_back (GameStuckError, error/1794643647547).
++        confirm_timer = Timer(3).start()
+         for _ in self.loop():
+             if self.handle_island_additional():
+                 self.interval_reset(BACK_ARROW_WHITE)
+                 continue
+             if self.appear_then_click(ISLAND_SHOP_BUY_CONFIRM, offset=(20, 20), interval=3):
+                 self.interval_reset(BACK_ARROW_WHITE)
++                confirm_timer.reset()
+                 continue
+-            if self.appear(BACK_ARROW_WHITE, offset=(20, 20), interval=2):
++            if self.appear(BACK_ARROW_WHITE, offset=(20, 20), interval=2) and confirm_timer.reached():
+                 break
+ 
+     def island_shop_buy_in_page(self, recipe_id, amount=1):

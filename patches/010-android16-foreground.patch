@@ -1,0 +1,146 @@
+diff --git a/module/device/method/adb.py b/module/device/method/adb.py
+index 4621f733..d105c4a5 100644
+--- a/module/device/method/adb.py
++++ b/module/device/method/adb.py
+@@ -12,7 +12,8 @@ from module.base.decorator import Config
+ from module.config.server import DICT_PACKAGE_TO_ACTIVITY
+ from module.device.connection import Connection
+ from module.device.method.remove_warning import remove_screenshot_warning
+-from module.device.method.utils import (ImageTruncated, PackageNotInstalled, RETRY_TRIES, handle_adb_error,
++from module.device.method.utils import (ImageTruncated, PackageNotInstalled, RETRY_TRIES,
++                                        app_current_from_dumpsys, handle_adb_error,
+                                         handle_unknown_host_service, retry_sleep)
+ from module.exception import RequestHumanTakeover, ScriptError
+ from module.logger import logger
+@@ -254,8 +255,6 @@ class Adb(Connection):
+     @retry
+     def app_current_adb(self):
+         """
+-        Copied from uiautomator2
+-
+         Returns:
+             str: Package name.
+ 
+@@ -265,33 +264,7 @@ class Adb(Connection):
+         For developer:
+             Function reset_uiautomator need this function, so can't use jsonrpc here.
+         """
+-        # Related issue: https://github.com/openatx/uiautomator2/issues/200
+-        # $ adb shell dumpsys window windows
+-        # Example output:
+-        #   mCurrentFocus=Window{41b37570 u0 com.incall.apps.launcher/com.incall.apps.launcher.Launcher}
+-        #   mFocusedApp=AppWindowToken{422df168 token=Token{422def98 ActivityRecord{422dee38 u0 com.example/.UI.play.PlayActivity t14}}}
+-        # Regexp
+-        #   r'mFocusedApp=.*ActivityRecord{\w+ \w+ (?P<package>.*)/(?P<activity>.*) .*'
+-        #   r'mCurrentFocus=Window{\w+ \w+ (?P<package>.*)/(?P<activity>.*)\}')
+-        _focusedRE = re.compile(
+-            r'mCurrentFocus=Window{.*\s+(?P<package>[^\s]+)/(?P<activity>[^\s]+)\}'
+-        )
+-        m = _focusedRE.search(self.adb_shell(['dumpsys', 'window', 'windows']))
+-        if m:
+-            return m.group('package')
+-
+-        # try: adb shell dumpsys activity top
+-        _activityRE = re.compile(
+-            r'ACTIVITY (?P<package>[^\s]+)/(?P<activity>[^/\s]+) \w+ pid=(?P<pid>\d+)'
+-        )
+-        output = self.adb_shell(['dumpsys', 'activity', 'top'])
+-        ms = _activityRE.finditer(output)
+-        ret = None
+-        for m in ms:
+-            ret = m.group('package')
+-        if ret:  # get last result
+-            return ret
+-        raise OSError("Couldn't get focused app")
++        return app_current_from_dumpsys(self.adb_shell)
+ 
+     @retry
+     def _app_start_adb_monkey(self, package_name=None, allow_failure=False):
+diff --git a/module/device/method/uiautomator_2.py b/module/device/method/uiautomator_2.py
+index 090750ed..01729eaf 100644
+--- a/module/device/method/uiautomator_2.py
++++ b/module/device/method/uiautomator_2.py
+@@ -13,7 +13,8 @@ from lxml import etree
+ from module.base.utils import *
+ from module.config.server import DICT_PACKAGE_TO_ACTIVITY
+ from module.device.connection import Connection
+-from module.device.method.utils import (ImageTruncated, PackageNotInstalled, RETRY_TRIES, handle_adb_error,
++from module.device.method.utils import (ImageTruncated, PackageNotInstalled, RETRY_TRIES,
++                                        app_current_from_dumpsys, handle_adb_error,
+                                         handle_unknown_host_service, possible_reasons, retry_sleep)
+ from module.exception import RequestHumanTakeover
+ from module.logger import logger
+@@ -261,8 +262,9 @@ class Uiautomator2(Connection):
+         Returns:
+             str: Package name.
+         """
+-        result = self.u2.app_current()
+-        return result['package']
++        # Resolve over adb dumpsys instead of u2.app_current(): u2's regexes miss
++        # Android 16 focus formats and go through atx-agent HTTP shell.
++        return app_current_from_dumpsys(self.adb_shell)
+ 
+     @retry
+     def _app_start_u2_monkey(self, package_name=None, allow_failure=False):
+diff --git a/module/device/method/utils.py b/module/device/method/utils.py
+index d17a287e..e6d6b9ec 100644
+--- a/module/device/method/utils.py
++++ b/module/device/method/utils.py
+@@ -177,6 +177,57 @@ def possible_reasons(*args):
+         logger.critical(f'Possible reason #{index}: {reason}')
+ 
+ 
++_FOCUS_RE = re.compile(r"mCurrentFocus=Window\{[^}\r\n]*?\s(?P<package>[A-Za-z0-9_.]+)/(?P<activity>[^\s}]+)\}")
++_FOCUSED_APP_RE = re.compile(
++    r"mFocusedApp=[^\r\n]*?ActivityRecord\{[^}\r\n]*?\s(?P<package>[A-Za-z0-9_.]+)/(?P<activity>[^\s}]+)"
++)
++_RESUMED_RE = re.compile(
++    r"(?:topResumedActivity=|mResumedActivity:\s*|ResumedActivity:\s*)"
++    r"ActivityRecord\{[^}\r\n]*?\s(?P<package>[A-Za-z0-9_.]+)/(?P<activity>[^\s}]+)"
++)
++_ACTIVITY_TOP_RE = re.compile(r"ACTIVITY (?P<package>[^\s]+)/(?P<activity>[^/\s]+) \w+ pid=(?P<pid>\d+)")
++
++
++def parse_focused_package(output: str) -> str | None:
++    for pattern in (_FOCUS_RE, _FOCUSED_APP_RE):
++        m = pattern.search(output)
++        if m:
++            return m.group("package")
++    return None
++
++
++def parse_resumed_package(output: str) -> str | None:
++    m = _RESUMED_RE.search(output)
++    return m.group("package") if m else None
++
++
++def app_current_from_dumpsys(adb_shell: t.Callable[..., str]) -> str:
++    """
++    Resolve the foreground package via dumpsys over adb.
++
++    Android 16 dropped mCurrentFocus from `dumpsys window windows` (it lives in
++    `dumpsys window displays` now) and replaced mResumedActivity with
++    topResumedActivity, which made uiautomator2 fall through to
++    `dumpsys activity top` and report nexuslauncher while com.huawei.hwid was
++    actually in front. Also avoids the atx-agent HTTP shell.
++    """
++    for cmd in (["dumpsys", "window", "displays"], ["dumpsys", "window", "windows"]):
++        package = parse_focused_package(adb_shell(cmd) or "")
++        if package:
++            return package
++
++    package = parse_resumed_package(adb_shell(["dumpsys", "activity", "activities"]) or "")
++    if package:
++        return package
++
++    ret = None
++    for m in _ACTIVITY_TOP_RE.finditer(adb_shell(["dumpsys", "activity", "top"]) or ""):
++        ret = m.group("package")
++    if ret:
++        return ret
++    raise OSError("Couldn't get focused app")
++
++
+ class PackageNotInstalled(Exception):
+     pass
+ 

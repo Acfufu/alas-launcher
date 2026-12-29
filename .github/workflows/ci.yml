@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/*"]
+  pull_request:
+
+jobs:
+  bridge-and-patches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Sync bridge Python environment (locked)
+        run: cd python-env && uv sync --frozen
+
+      - name: Ruff
+        run: uv run --project python-env --frozen ruff check bridge/
+
+      - name: Pyright
+        run: uv run --project python-env --frozen pyright bridge/
+
+      - name: Pytest
+        run: uv run --project python-env --frozen pytest bridge/tests/ -q
+
+      - name: Validate patches manifest against files
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          root = pathlib.Path("patches")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          if manifest.get("format_version") != 1:
+              sys.exit(f"unsupported manifest format_version: {manifest.get('format_version')!r}")
+          patches = manifest.get("patches")
+          if not isinstance(patches, list) or not patches:
+              sys.exit("manifest.patches must be a non-empty list")
+
+          listed = set()
+          overlays = set()
+          for entry in patches:
+              name = entry.get("file")
+              if not isinstance(name, str) or not name or "/" in name or name.startswith("."):
+                  sys.exit(f"invalid patch file entry: {name!r}")
+              if not (root / name).is_file():
+                  sys.exit(f"manifest references missing patch file: {name}")
+              if name in listed:
+                  sys.exit(f"duplicate patch file in manifest: {name}")
+              listed.add(name)
+              for overlay in entry.get("assets_overlay", []):
+                  if not isinstance(overlay, str) or not overlay or overlay.startswith("/") or ".." in pathlib.PurePosixPath(overlay).parts:
+                      sys.exit(f"invalid assets_overlay entry in {name}: {overlay!r}")
+                  if not (root / "assets_overlay" / overlay).is_file():
+                      sys.exit(f"manifest references missing overlay asset: {overlay}")
+                  overlays.add(overlay)
+
+          actual_patches = {p.name for p in root.glob("*.patch")}
+          if actual_patches != listed:
+              sys.exit(f"patch files mismatch: manifest={sorted(listed)} files={sorted(actual_patches)}")
+
+          overlay_root = root / "assets_overlay"
+          actual_overlays = {
+              p.relative_to(overlay_root).as_posix()
+              for p in overlay_root.rglob("*")
+              if p.is_file() and p.name != ".DS_Store"
+          } if overlay_root.is_dir() else set()
+          if actual_overlays != overlays:
+              sys.exit(f"overlay files mismatch: manifest={sorted(overlays)} files={sorted(actual_overlays)}")
+
+          print(f"manifest OK: {len(listed)} patches, {len(overlays)} overlay assets")
+          PY
+
+  swift-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift package tests
+        run: swift test
+
+      - name: Ensure xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Xcode build (unsigned)
+        run: |
+          xcodebuild -project Alas.xcodeproj -scheme Alas -configuration Debug \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build/ci-derived build
+
+      - name: Localization catalog gate
+        run: python3 scripts/check_localization.py build/ci-derived
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Governance fast gate
+        run: node tools/gov/check-runner.mjs --fast
+
+      - name: README links, anchors, and bilingual alignment
+        run: python3 scripts/check_readmes.py
+
+      - name: Spell check docs
+        run: npx --yes cspell@8 lint --no-progress README.md README_en.md AGENTS.md

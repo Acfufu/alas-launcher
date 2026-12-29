@@ -1,0 +1,111 @@
+name: Alas
+
+options:
+  bundleIdPrefix: moe.taiho
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "27.0"
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
+    SWIFT_EMIT_LOC_STRINGS: YES
+    GENERATE_INFOPLIST_FILE: NO
+
+packages:
+  AlasCore:
+    path: .
+
+targets:
+  Alas:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/AlasApp
+    dependencies:
+      - package: AlasCore
+        product: AlasCore
+    info:
+      path: Support/Alas-Info.plist
+      properties:
+        CFBundleDisplayName: Alas
+        CFBundleName: Alas
+        CFBundleIdentifier: moe.taiho.alas
+        CFBundleIconFile: icon
+        CFBundlePackageType: APPL
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "26.0"
+        LSApplicationCategoryType: public.app-category.utilities
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+        AlasProfile: prod
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: moe.taiho.alas
+        PRODUCT_NAME: Alas
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: Support/Alas.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
+        # Icon ships as Resources/icon.icns via CFBundleIconFile (no asset catalog).
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    postBuildScripts:
+      - name: Copy runtime resources
+        script: |
+          "${SRCROOT}/Support/copy_resources.sh" "${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}" "${SRCROOT}"
+        basedOnDependencyAnalysis: false
+
+  AlasDev:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/AlasApp
+    dependencies:
+      - package: AlasCore
+        product: AlasCore
+    info:
+      path: Support/AlasDev-Info.plist
+      properties:
+        CFBundleDisplayName: Alas Dev
+        CFBundleName: AlasDev
+        CFBundleIdentifier: moe.taiho.alas.dev
+        CFBundleIconFile: icon
+        CFBundlePackageType: APPL
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleShortVersionString: "0.1.0-dev"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "26.0"
+        LSApplicationCategoryType: public.app-category.utilities
+        NSPrincipalClass: NSApplication
+        NSHighResolutionCapable: true
+        AlasProfile: dev
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: moe.taiho.alas.dev
+        PRODUCT_NAME: AlasDev
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: Support/Alas.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ALAS_DEV"
+        # Icon ships as Resources/icon.icns via CFBundleIconFile (no asset catalog).
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    postBuildScripts:
+      - name: Copy runtime resources
+        script: |
+          "${SRCROOT}/Support/copy_resources.sh" "${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}" "${SRCROOT}"
+        basedOnDependencyAnalysis: false

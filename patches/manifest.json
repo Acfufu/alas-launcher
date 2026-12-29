@@ -1,0 +1,145 @@
+{
+  "format_version": 1,
+  "upstream_repo": "https://github.com/LmeSzinc/AzurLaneAutoScript.git",
+  "upstream_ref": "master",
+  "upstream_base": "c2905a574e1be21d385e7d92aed2fc98d7dbb3b2",
+  "source_fork_head": "9ef8d29b962445b1ed36068033d9ae9efd70e513",
+  "patches": [
+    {
+      "id": "001",
+      "file": "001-py312-onnx-ane-ocr.patch",
+      "summary": "Make OCR runtime Python 3.12+/OpenCV 4.12+ safe: replace cv2 3-arg copyTo and 4-tuple subtract with upstream-compatible forms; swap numpy-DNN ocr backend for ONNX Runtime with optional static-width CoreML/ANE session; select model dir via ALAS_OCR_MODEL_DIR and backend (cpu|ane) via ALAS_OCR_BACKEND. No config/webui/assets changes; ONNX weights are not shipped in the patch.",
+      "source_commit": [
+        "d9ede8e621f4ec1eb64ed46a2bd81bf5c8e95518",
+        "a3f0df817fb75b63f758f9156a57bb2c2a8b0d7d"
+      ],
+      "upstream_status": "permanent-runtime",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H01"
+      ]
+    },
+    {
+      "id": "010",
+      "file": "010-android16-foreground.patch",
+      "summary": "Resolve foreground package name on Android 16 where uiautomator2/atx-agent regexes fail: parse dumpsys window displays/windows and dumpsys activity activities/top via a shared app_current_from_dumpsys helper used by both adb and uiautomator2 backends.",
+      "source_commit": [
+        "8e5feda171eebed4809f09f38a1c65583a4d5dee"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H03"
+      ]
+    },
+    {
+      "id": "011",
+      "file": "011-hms-login.patch",
+      "summary": "Harden login against HMS/app-store interruptions: detect Huawei HMS notice dialogs by xpath and dismiss with BACK, take over foreground HMS promo dialogs using orientation-aware coordinates with bounded attempts and game restart fallback, and keep stuck-record alive while the download progress bar is visible.",
+      "source_commit": [
+        "8e5feda171eebed4809f09f38a1c65583a4d5dee",
+        "318c776f52b41ad5d1f7aec92fbf90697355ebd0",
+        "c2bf1d797a626abea938d5f3dfbabee236dcd64a"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H03",
+        "H04"
+      ]
+    },
+    {
+      "id": "012",
+      "file": "012-guild-logistics.patch",
+      "summary": "Stop the guild supply purchase retry loop after two clicks when the purchase still reports available (insufficient resources) instead of looping until task timeout.",
+      "source_commit": [
+        "c2bf1d797a626abea938d5f3dfbabee236dcd64a"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H04"
+      ]
+    },
+    {
+      "id": "013",
+      "file": "013-island-order-hardening.patch",
+      "summary": "Harden island order handling: escape the order speed-up coupon dialog in island and main UI popup handlers, detect submit-refused toast and reject the order, distinguish unreadable/red-insufficient requirement scans so orders are never submitted blindly, and loop back to the order page after a run.",
+      "source_commit": [
+        "26fa148cf6e8b0d3a113eda38a3f3e1e3720bb11",
+        "7ddd443589a6e17bb758f39ac120336810fdfb12",
+        "a28d54c4a962fdc00887994a51094f1e599a98a5",
+        "d94e85ba9a49f2b3eee113dae047dede7639e2b8"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [
+        "assets/cn/island/ISLAND_ORDER_SPEED_UP_CHECK.png",
+        "assets/cn/island/ISLAND_ORDER_SUBMIT_REFUSED.png"
+      ],
+      "hotfix_refs": [
+        "H06"
+      ]
+    },
+    {
+      "id": "014",
+      "file": "014-island-production-shop.patch",
+      "summary": "Fix island production/shop stalls: add a confirm timer so the shop buy loop cannot exit on a transient BACK_ARROW_WHITE while the confirm dialog is up, forward additional popup handling through ui_back in recipe navigation, and back out of the product dispatch window during slot reward claiming.",
+      "source_commit": [
+        "221ff7fb79fb6ae642f01bb7a2afb71ae695ec1e",
+        "c0e934194f8656a178fc2390f5f7e54b24675b69"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H07"
+      ]
+    },
+    {
+      "id": "016",
+      "file": "016-supply-pack-check.patch",
+      "summary": "Recapture the SUPPLY_PACK_CHECK button anchor for the 2026-10-30 shop UI revamp (cn asset rectangle/color and matching overlay PNG).",
+      "source_commit": [
+        "1f9540bd46527a6d115f830079dfc61284e592f7"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [
+        "assets/cn/ui/SUPPLY_PACK_CHECK.png"
+      ],
+      "hotfix_refs": [
+        "H09"
+      ]
+    },
+    {
+      "id": "017",
+      "file": "017-popup-escapes.patch",
+      "summary": "Escape additional blocking popups in island and main UI handlers: confirm NetworkDown reconnect dialog, close island buy-success popup, and back out of the island cultivating-plan screen.",
+      "source_commit": [
+        "2850b9684264b45ecb2387e2c1b5d91b65081041"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [
+        "assets/cn/handler/NETWORK_DOWN_CHECK.png",
+        "assets/cn/handler/NETWORK_DOWN_CONFIRM.png",
+        "assets/cn/island/ISLAND_BUY_SUCCESS_CHECK.png",
+        "assets/cn/island/ISLAND_BUY_SUCCESS_CLOSE.png",
+        "assets/cn/island/ISLAND_CULTIVATING_PLAN_CHECK.png"
+      ],
+      "hotfix_refs": [
+        "H10"
+      ]
+    },
+    {
+      "id": "018",
+      "file": "018-stage-match-channel-align.patch",
+      "summary": "Fix engine crash in Template.match_multi when a colour template is matched against a grayscale image: OpenCV matchTemplate asserts type == _templ.type() and aborts the process (exit 1), which killed the scheduler while farming the event_20261216_cn SP campaign (colour GIF stage-entrance templates vs _stage_image_gray). Align channels at both matchTemplate call sites by grayscaling the mismatched side, preserving colour-vs-colour and gray-vs-gray matching. Local hotfix authored against upstream_base; awaiting upstream merge.",
+      "source_commit": [
+        "c2905a574e1be21d385e7d92aed2fc98d7dbb3b2"
+      ],
+      "upstream_status": "hotfix-pending-upstream",
+      "assets_overlay": [],
+      "hotfix_refs": [
+        "H11"
+      ]
+    }
+  ]
+}
