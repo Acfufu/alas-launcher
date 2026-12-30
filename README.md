@@ -16,7 +16,7 @@
 
 - **原生界面**：SwiftUI + AppKit 主窗口、独立设置窗、`MenuBarExtra` 菜单栏浮窗；关闭主窗口后可退为菜单栏进程（隐藏 Dock 图标），桥接或调度器活跃时通过 `ProcessInfo` 活动抑制 App Nap。
 - **受管运行环境**：`.app` 包只读；按 `python-env/uv.lock` 用 `uv` 在用户数据目录创建 venv，自动克隆 `LmeSzinc/master` 并叠加补丁队列，通过 `runtime/` 符号链接投影提供 ALAS 运行环境，应用内可更新。
-- **最小补丁队列与原子回滚**：所有上游改动收敛到 `patches/`（当前 9 个补丁）；同步失败会自动回滚到最近一次成功提交与补丁快照。
+- **补丁序列（patch series）与无缝回滚**：上游改动收敛为一个带钉住基线提交（base commit）的补丁序列，每次同步在未修改的上游源码上按序三方合并应用（3-way apply）并跑导入冒烟（smoke test）；每日上游金丝雀（canary）探测漂移；任一步失败按最后好补丁束快照无缝回滚（seamless rollback）；每个补丁在清单中记录上游采纳状态（Forwarded / Applied-Upstream）。
 - **模拟器舰队管理**：扫描 AVD、查看/启停模拟器（窗口 / 无头、可选快捷模式切换）、固定 MoltenVK ICD、检测 MaaEnd 互斥；可选自愈档位（崩溃自动重启、300 秒内连续崩溃熔断）。
 - **通知、MCP 与 OCR**：本地系统通知 + OnePush 中继；本地 stdio MCP Server（8 个工具）；OCR 后端可选 CPU（默认）或 ANE/CoreML。
 - **运维与诊断**：日志终端与按天/容量清理策略、多实例配置管理、更新与回滚状态展示、诊断信息页。
@@ -71,7 +71,7 @@ patches/                  manifest.json、最小上游补丁与 assets_overlay/
 python-env/               pyproject.toml + uv.lock（不提交 venv）
 Support/                  entitlements、copy_resources.sh、xcodegen 生成的 Info.plist 配置
 scripts/                  build_install_mac.sh、migrate_from_legacy.sh、
-                          verify_patches.sh、phase0_gate.sh
+                          verify_patches.sh、check_patch_adoption.sh、phase0_gate.sh
 .github/workflows/        ci.yml（Swift + bridge + docs）、upstream-canary.yml
 ```
 
@@ -120,6 +120,7 @@ uv run --project python-env --frozen pyright bridge/
 uv run --project python-env --frozen pytest bridge/tests/ -q
 
 scripts/verify_patches.sh                 # 在干净上游上验证补丁可应用且可导入
+scripts/check_patch_adoption.sh <上游检出目录>  # 反向试应用：探测已被上游采纳的补丁（金丝雀每日自动跑）
 bash scripts/phase0_gate.sh               # Phase 0 全量门禁（克隆上游 + 补丁 + 冒烟 + bridge 测试）
 ```
 
@@ -129,9 +130,26 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 
 - **唯一入口**：所有对上游的修改都放在 `patches/`；`patches/manifest.json` 记录 `upstream_base`、每个补丁的 `id` / `file` / `summary` / `source_commit` / `upstream_status` / `assets_overlay` / `hotfix_refs`。
 - **新增或修改补丁**：从干净上游生成最小补丁 `patches/NNN-topic.patch`，在 `manifest.json` 登记并写明来源提交与是否等待上游合并；运行 `scripts/verify_patches.sh` 与 `pytest bridge/tests/ -q`，提交时保持 CI 全绿。
-- **精简**：上游已合并的修复应从 manifest 与目录中移除，只保留仍需要的热修；优先向上游提 PR，避免分叉膨胀。
+- **精简**：上游已合并的修复应从 manifest 与目录中移除，只保留仍需要的热修；优先向上游提 PR，避免分叉膨胀。每日金丝雀会对等待上游的补丁做反向试应用（Applied-Upstream 探测，`scripts/check_patch_adoption.sh`），命中即提示可退役，移除前仍需人工确认。
 - **运行时行为**：应用启动或手动更新时会把补丁重新应用到干净上游检出；不要在 `upstream/` 中手工改代码，改动会在下次同步时被重置。
 - **权重资产**：ONNX/ANE 权重不进仓库，放在数据目录 `models/`；通过 `ALAS_OCR_MODEL_DIR` 与 `ALAS_OCR_BACKEND`（`cpu` / `ane`）传给桥接。
+
+### 术语对照
+
+这套机制的所有零件都有成熟的行业名字；本仓库主词用「补丁序列 / patch series」，界面与旧文案中的「补丁队列 / patch queue」为同义词，代码状态里的 `patch_bundle` 指已应用补丁束的快照。
+
+| 行业术语 | 本仓库对应 | 说明 |
+| --- | --- | --- |
+| [补丁序列 / patch series](https://stacked-git.github.io/) | `patches/` 整体 | 按序应用、构成一个整体工作单元的一组补丁；StGit 对 Quilt 与 Mercurial mq 的概括是 "a stack (or "queue" or "series") of patches" |
+| [钉住基线提交 / base commit](https://git-scm.com/docs/git-format-patch) | `manifest.json` 的 `upstream_base` | 记录补丁序列应用到的已知上游提交（git format-patch `--base` 同义） |
+| [三方合并应用 / 3-way apply](https://git-scm.com/docs/git-apply) | 同步引擎的按序应用 | 冲突时留标记可诊断，而非整批失败（`git apply --3way`） |
+| [上游采纳状态 / Forwarded / Applied-Upstream](https://dep-team.pages.debian.net/deps/dep3/) | `manifest.json` 的 `upstream_status` | DEP-3 补丁头语义：是否已送上游、是否已被上游采纳（对应 `hotfix-pending-upstream` / `permanent-runtime`） |
+| [金丝雀 / canary](https://sre.google/workbook/canarying-releases/) | `.github/workflows/upstream-canary.yml` | 每日对未修改上游 HEAD 的限时先行验证 |
+| [无缝回滚 / seamless rollback](https://source.android.com/docs/core/ota/ab) | `state/last_good_patch_bundle/` + `sync_state.json` | 失败即回上一个已知好状态，保持可用（Android A/B 无缝更新同义） |
+| [冒烟测试 / smoke test](https://en.wikipedia.org/wiki/Smoke_testing_(software)) | 补丁应用后的导入检查 | 少而浅的关键路径测试，坏即拒收整个同步 |
+| [供应商树 / vendoring](https://go.dev/ref/mod) | `upstream/` 运行树 | 外部项目在本地的只读副本（Go vendor 同义）；手改会在下次同步被重置 |
+| [叠加层 / overlay](https://docs.kernel.org/filesystems/overlayfs.html) | `manifest.json` 的 `assets_overlay` | 不进补丁 diff、在补丁之上覆盖的资源层 |
+| [系列文件 / series file](https://manpages.debian.org/unstable/dpkg-dev/dpkg-source.1.en.html) | `manifest.json` | 有序补丁清单 + 每项元数据（Debian `debian/patches/series` 同义） |
 
 ## MCP Server
 

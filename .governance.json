@@ -105,6 +105,7 @@
         "scripts/assemble_bundle.sh",
         "scripts/build_install_mac.sh",
         "scripts/canary_check.sh",
+        "scripts/check_patch_adoption.sh",
         "scripts/migrate_from_legacy.sh",
         "scripts/phase0_gate.sh",
         "scripts/verify_patches.sh"

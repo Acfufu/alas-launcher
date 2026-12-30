@@ -16,7 +16,7 @@ For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the 
 
 - **Native UI**: SwiftUI + AppKit main window, dedicated settings window, and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden); `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active.
 - **Managed runtime**: the `.app` bundle is read-only. At first launch the app creates a `uv`-managed venv from `python-env/uv.lock`, clones `LmeSzinc/master`, applies the patch queue, and projects a `runtime/` directory of symlinks for ALAS. Updates run from inside the app.
-- **Minimal patch queue with atomic rollback**: every upstream change lives in `patches/` (9 patches at the moment). A failed sync rolls back to the last good commit and patch bundle snapshot.
+- **Patch series with seamless rollback**: all upstream changes converge into a patch series pinned to a base commit; each sync applies it with 3-way merge onto the unmodified upstream source and runs an import smoke test; a daily upstream canary detects drift; any failure seamlessly rolls back to the last-good bundle snapshot; each patch records its upstream adoption status (Forwarded / Applied-Upstream).
 - **Emulator fleet control**: scans AVDs, starts/stops them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds).
 - **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (8 tools); OCR backend selectable between CPU (default) and ANE/CoreML.
 - **Operations and diagnostics**: log terminal with day/size retention, multi-instance configuration, update and rollback status, and a diagnostics page.
@@ -72,7 +72,7 @@ patches/                  manifest.json, minimal upstream patches, assets_overla
 python-env/               pyproject.toml + uv.lock (no venv committed)
 Support/                  entitlements, copy_resources.sh, xcodegen-generated Info.plist config
 scripts/                  build_install_mac.sh, migrate_from_legacy.sh,
-                          verify_patches.sh, phase0_gate.sh
+                          verify_patches.sh, check_patch_adoption.sh, phase0_gate.sh
 .github/workflows/        ci.yml (Swift + bridge + docs), upstream-canary.yml
 ```
 
@@ -121,6 +121,7 @@ uv run --project python-env --frozen pyright bridge/
 uv run --project python-env --frozen pytest bridge/tests/ -q
 
 scripts/verify_patches.sh                 # prove patches apply and import on clean upstream
+scripts/check_patch_adoption.sh <upstream-checkout-dir>  # reverse-apply probe: flag patches upstream already adopted (canary runs it daily)
 bash scripts/phase0_gate.sh               # full Phase 0 gate (clone upstream + patches + smoke + bridge tests)
 ```
 
@@ -130,9 +131,26 @@ CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pyte
 
 - **Single source of truth**: all upstream changes live in `patches/`. `patches/manifest.json` records `upstream_base` and each patch's `id`, `file`, `summary`, `source_commit`, `upstream_status`, `assets_overlay`, and `hotfix_refs`.
 - **Adding or changing a patch**: generate a minimal patch from clean upstream as `patches/NNN-topic.patch`, register it in `manifest.json` with its source commit and whether it waits for upstream, then run `scripts/verify_patches.sh` and `pytest bridge/tests/ -q`; keep CI green.
-- **Retiring patches**: once upstream merges a fix, remove it from the manifest and directory and keep only the hotfixes still needed. Prefer upstream PRs to avoid fork growth.
+- **Retiring patches**: once upstream merges a fix, remove it from the manifest and directory and keep only the hotfixes still needed. Prefer upstream PRs to avoid fork growth. The daily canary reverse-applies each pending-upstream patch (Applied-Upstream probe, `scripts/check_patch_adoption.sh`) and flags retirement candidates; removal still needs manual confirmation.
 - **Runtime behavior**: the app reapplies patches onto a clean upstream checkout on launch or manual update. Do not edit `upstream/` by hand — changes are reset by the next sync.
 - **Weights**: ONNX/ANE weights are not committed; they live in the data directory `models/` and are passed via `ALAS_OCR_MODEL_DIR` and `ALAS_OCR_BACKEND` (`cpu` / `ane`).
+
+### Patch terminology
+
+Every part of this mechanism has an established industry name; this repo's primary term is "patch series", "patch queue" in the UI and older copy is a synonym, and `patch_bundle` in code state refers to a snapshot of the applied patch bundle.
+
+| Industry term | In this repo | Notes |
+| --- | --- | --- |
+| [Patch series](https://stacked-git.github.io/) | `patches/` as a whole | An ordered set of patches applied in sequence as one unit of work; StGit's generalization of Quilt and Mercurial mq is "a stack (or "queue" or "series") of patches" |
+| [Base commit](https://git-scm.com/docs/git-format-patch) | `upstream_base` in `manifest.json` | The known upstream commit the series applies to (git format-patch `--base` semantics) |
+| [3-way apply](https://git-scm.com/docs/git-apply) | The sync engine's ordered application | Conflicts leave markers for diagnosis instead of failing the whole batch (`git apply --3way`) |
+| [Forwarded / Applied-Upstream](https://dep-team.pages.debian.net/deps/dep3/) | `upstream_status` in `manifest.json` | DEP-3 patch header semantics: sent upstream, already adopted (maps to `hotfix-pending-upstream` / `permanent-runtime`) |
+| [Canary](https://sre.google/workbook/canarying-releases/) | `.github/workflows/upstream-canary.yml` | Daily time-limited first-run validation against unmodified upstream HEAD |
+| [Seamless rollback](https://source.android.com/docs/core/ota/ab) | `state/last_good_patch_bundle/` + `sync_state.json` | Fall back to the last known-good state and stay usable (Android A/B seamless updates) |
+| [Smoke test](https://en.wikipedia.org/wiki/Smoke_testing_(software)) | Import check after patch application | A few shallow tests over critical paths; failure rejects the whole sync |
+| [Vendoring](https://go.dev/ref/mod) | The `upstream/` runtime tree | A read-only local copy of an external project (Go vendor); hand edits are reset by the next sync |
+| [Overlay](https://docs.kernel.org/filesystems/overlayfs.html) | `assets_overlay` in `manifest.json` | A resource layer applied on top of the patches, not part of their diff |
+| [Series file](https://manpages.debian.org/unstable/dpkg-dev/dpkg-source.1.en.html) | `manifest.json` | An ordered patch list with per-entry metadata (Debian `debian/patches/series`) |
 
 ## MCP server
 

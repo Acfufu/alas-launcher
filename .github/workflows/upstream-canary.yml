@@ -5,8 +5,12 @@ name: Upstream Canary
 # first failing patch), runs the key-entry import smoke, and keeps the bridge
 # gates (ruff / pyright / pytest) green. Bridge integration tests run against
 # the patched checkout; model-dependent OCR tests skip on the runner because
-# OCR weights are not present. On patch conflict or contract break the job
-# maintains a single `upstream-canary` issue; a later green run closes it.
+# OCR weights are not present. Before applying, a reverse `git apply --check`
+# probe (scripts/check_patch_adoption.sh) flags pending-upstream patches whose
+# changes are already present in upstream master (Applied-Upstream; advisory,
+# reported to the step summary and into the canary issue on failure). On patch
+# conflict or contract break the job maintains a single `upstream-canary`
+# issue; a later green run closes it.
 on:
   workflow_dispatch:
   schedule:
@@ -58,6 +62,14 @@ jobs:
           done
           git -C "$RUNNER_TEMP/upstream" rev-parse HEAD
 
+      - name: Probe patches already present upstream (Applied-Upstream)
+        id: adoption
+        env:
+          ALAS_PYTHON: ${{ github.workspace }}/python-env/.venv/bin/python
+        run: |
+          set -o pipefail
+          bash scripts/check_patch_adoption.sh "$RUNNER_TEMP/upstream" 2>&1 | tee "$RUNNER_TEMP/adoption.log"
+
       - name: Verify patch queue on clean upstream
         id: verify
         env:
@@ -97,6 +109,12 @@ jobs:
               echo '```'
               tail -n 40 "$RUNNER_TEMP/verify.log"
               echo '```'
+            } >> "$RUNNER_TEMP/issue_body.md"
+          fi
+          if grep -q '^ADOPTED' "$RUNNER_TEMP/adoption.log" 2>/dev/null; then
+            {
+              echo "- Reverse-check flags these pending-upstream patches as already present in upstream master (Applied-Upstream; verify manually, then retire from patches/):"
+              grep '^ADOPTED' "$RUNNER_TEMP/adoption.log" | sed 's/^/  - /'
             } >> "$RUNNER_TEMP/issue_body.md"
           fi
           if [ -d "$RUNNER_TEMP/upstream/.git" ]; then
