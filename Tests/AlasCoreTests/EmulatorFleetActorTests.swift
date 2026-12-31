@@ -1023,4 +1023,164 @@ final class EmulatorFleetActorTests: XCTestCase {
         await fleet.stopSelfHeal()
         XCTAssertEqual(sleeps.intervals, [15])
     }
+
+    // MARK: Idle auto-restart
+
+    func testIdleRestartCandidatesRequireUptimeHeadlessAndStablePid() async throws {
+        var policy = EmulatorFleetPolicy()
+        policy.idleRestartThreshold = 60
+        let h = try makeHarness(tier: .manual, maaend: false, policy: policy)
+        h.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        h.control.upsert(FakeAVDState(
+            name: "Arknight",
+            running: true,
+            headless: false,
+            port: 5556,
+            serial: "emulator-5556"
+        ))
+
+        _ = await h.fleet.refresh()
+        var candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        h.clock.advance(59)
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        h.clock.advance(1)
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, ["Azurelane"])
+
+        // A new qemu pid resets the uptime anchor.
+        h.control.configure(name: "Azurelane") { state in
+            state.pid = 9999
+        }
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        h.clock.advance(60)
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, ["Azurelane"])
+
+        // Stopping clears the anchor.
+        h.control.removeRunning("Azurelane")
+        _ = await h.fleet.refresh()
+        h.control.configure(name: "Azurelane") { state in
+            state.running = true
+            state.pid = 10001
+        }
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+    }
+
+    func testIdleRestartRelaunchesHeadlessAndEmitsIdleRestarted() async throws {
+        let h = try makeHarness(tier: .manual, maaend: false)
+        h.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        let collector = EventCollector()
+        await collector.start(await h.fleet.eventUpdates())
+
+        try await h.fleet.idleRestart(avd: "Azurelane")
+
+        XCTAssertEqual(h.control.killCount(), 1)
+        let kill = try XCTUnwrap(h.control.recordedKillInvocations().first)
+        XCTAssertEqual(kill.arguments, ["-s", "emulator-5554", "emu", "kill"])
+        XCTAssertEqual(kill.timeout, 10)
+        XCTAssertEqual(h.control.spawnCount(), 1)
+        let spawn = try XCTUnwrap(h.control.recordedSpawnInvocations().first)
+        XCTAssertEqual(spawn.arguments, buildLaunchArgs(name: "Azurelane", headless: true))
+        XCTAssertTrue(spawn.arguments.contains("-no-window"))
+        XCTAssertEqual(h.sleeps.intervals, [0.3])
+        XCTAssertEqual(h.control.currentState("Azurelane")?.headless, true)
+
+        let events = await collector.waitForCount(1)
+        XCTAssertEqual(events, [EmuEvent(avd: "Azurelane", incident: .idleRestarted)])
+        let snapshot = await h.fleet.refresh()
+        let azure = try XCTUnwrap(snapshot.avds.first { $0.name == "Azurelane" })
+        XCTAssertEqual(azure.mode, .headless)
+        await collector.stop()
+    }
+
+    func testIdleRestartRefusesBeforeKillWhenGated() async throws {
+        // Windowed AVD is refused.
+        let windowed = try makeHarness(tier: .manual, maaend: false)
+        windowed.control.upsert(FakeAVDState(
+            name: "Arknight",
+            running: true,
+            headless: false,
+            port: 5556,
+            serial: "emulator-5556"
+        ))
+        await assertFleetError(.notHeadless) {
+            try await windowed.fleet.idleRestart(avd: "Arknight")
+        }
+        XCTAssertEqual(windowed.control.killCount(), 0)
+        XCTAssertEqual(windowed.control.spawnCount(), 0)
+
+        // readonly tier refuses.
+        let readonly = try makeHarness(tier: .readonly, maaend: false)
+        readonly.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        await assertFleetError(.readOnly) {
+            try await readonly.fleet.idleRestart(avd: "Azurelane")
+        }
+        XCTAssertEqual(readonly.control.killCount(), 0)
+
+        // Feature switch off refuses.
+        let disabled = try makeHarness(tier: .manual, maaend: false)
+        disabled.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        disabled.settings.update { $0.emulatorIdleRestart = false }
+        await assertFleetError(.idleRestartDisabled) {
+            try await disabled.fleet.idleRestart(avd: "Azurelane")
+        }
+        XCTAssertEqual(disabled.control.killCount(), 0)
+
+        // MaaEnd mutex refuses before any kill.
+        let mutex = try makeHarness(tier: .manual, maaend: true)
+        mutex.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        await assertFleetError(.maaendMutex) {
+            try await mutex.fleet.idleRestart(avd: "Azurelane")
+        }
+        XCTAssertEqual(mutex.control.killCount(), 0)
+
+        // Stopped AVD.
+        let stopped = try makeHarness(tier: .manual, maaend: false)
+        await assertFleetError(.notRunning) {
+            try await stopped.fleet.idleRestart(avd: "Azurelane")
+        }
+        XCTAssertEqual(stopped.control.killCount(), 0)
+    }
 }

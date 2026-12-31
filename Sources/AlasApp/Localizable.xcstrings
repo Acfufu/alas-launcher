@@ -749,6 +749,28 @@
         }
       }
     },
+    "Auto-restart idle headless emulators": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アイドル時ヘッドレスエミュレーターを自動再起動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲无头模拟器自动重启"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空閒無頭模擬器自動重新啟動"
+          }
+        }
+      }
+    },
     "Auto-scroll to the newest line (off)": {
       "localizations": {
         "ja": {
@@ -3693,6 +3715,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "閒置"
+          }
+        }
+      }
+    },
+    "Idle maintenance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "アイドルメンテナンス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲维护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "空閒維護"
           }
         }
       }
@@ -7367,6 +7411,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "更新後重新啟動引擎"
+          }
+        }
+      }
+    },
+    "Restarts a headless AVD after 6 hours of uptime when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ヘッドレス AVD の稼働が 6 時間に達し、実行中の ALAS タスクがなく、次の予定タスクが 15 分以上先の場合に自動再起動します。ウィンドウ表示の AVD は再起動しません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无头 AVD 运行满 6 小时且没有 ALAS 任务在跑、下一计划任务至少在 15 分钟后时自动重启；窗口模式永不自动重启。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無頭 AVD 執行滿 6 小時且沒有 ALAS 任務在跑、下一排程任務至少在 15 分鐘後時自動重新啟動；視窗模式永不自動重新啟動。"
           }
         }
       }

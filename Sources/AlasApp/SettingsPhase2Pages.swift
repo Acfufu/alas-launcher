@@ -58,6 +58,18 @@ struct EmulatorSettingsPage: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Idle maintenance") {
+                Toggle("Auto-restart idle headless emulators", isOn: Binding(
+                    get: { model.settings.emulatorIdleRestart },
+                    set: { newValue in
+                        model.updateSettings { $0.emulatorIdleRestart = newValue }
+                    }
+                ))
+                Text("Restarts a headless AVD after 6 hours of uptime when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Fleet status") {
                 if let snapshot = model.fleetSnapshot {
                     LabeledContent("Tier", value: snapshot.tier.rawValue)

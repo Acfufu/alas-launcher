@@ -331,7 +331,7 @@ public enum NotificationTemplates {
             return .error
         case .died, .stuck:
             return .warning
-        case .crashRevived:
+        case .crashRevived, .idleRestarted:
             return .info
         }
     }

@@ -224,6 +224,8 @@ final class AppModel {
     var fleetActionInFlight: String?
     var selfHealActive = false
     var lastFleetEvent: EmuEvent?
+    @ObservationIgnored var idleQuietStreak = 0
+    @ObservationIgnored var idleRestartBlockedAVDs: Set<String> = []
     var screenCaptureState: ScreenCaptureState = .idle
     var errorScreenshotPreview: ErrorScreenshotPreview?
     var logRetentionLastReport: LogCleanupReport?

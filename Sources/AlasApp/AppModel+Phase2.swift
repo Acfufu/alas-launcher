@@ -152,6 +152,7 @@ extension AppModel {
             while !Task.isCancelled {
                 guard let self else { break }
                 await self.refreshFleet()
+                await self.evaluateIdleRestart()
                 do {
                     try await Task.sleep(for: .seconds(15))
                 } catch {
@@ -240,14 +241,65 @@ extension AppModel {
     private func handleFleetEvent(_ event: EmuEvent) async {
         lastFleetEvent = event
         switch event.incident {
-        case .died, .crashHalt:
+        case .died, .crashHalt, .idleRestarted:
             await screenCapture.invalidate(avd: event.avd)
         case .crashRevived, .stuck:
             break
         }
+        let fields = ["avd": event.avd, "incident": event.incident.rawValue]
+        switch NotificationTemplates.level(for: event.incident) {
+        case .info:
+            ShellLog.shared.info(.lifecycle, "emulator event", fields: fields)
+        case .warning:
+            ShellLog.shared.warning(.lifecycle, "emulator event", fields: fields)
+        case .error:
+            ShellLog.shared.error(.lifecycle, "emulator event", fields: fields)
+        }
         let intents = await notificationHub.handleEmulatorEvent(event, settings: settings)
         if !intents.isEmpty {
             await relayIfEnabled(intents)
+        }
+    }
+
+    /// Uptime-maintenance guardian driven by the always-active 15s refresh
+    /// loop (the self-heal poller is dormant below `selfheal`). Acts only when
+    /// the auto-restart switch is on, the tier permits manual control, no
+    /// instance runs a tool, and the scheduler is quiet (nothing running or
+    /// due, nearest waiting task at least `scheduleHeadroom` away) for
+    /// `requiredQuietTicks` consecutive ticks (~30s). A failed attempt blocks
+    /// that AVD until the next quiet window.
+    func evaluateIdleRestart() async {
+        let tier = ControlTier(settings.emulatorControlTier)
+        guard settings.emulatorIdleRestart, tier.allowsManualControl else {
+            idleQuietStreak = 0
+            idleRestartBlockedAVDs.removeAll()
+            return
+        }
+        let toolRunning = instances.contains { instance in
+            instance.alive && !Self.isMainLoopFunction(instance.runningFunc, mod: instance.mod)
+        }
+        let quiet = !toolRunning && EmulatorIdlePolicy.isScheduleQuiet(scheduler: scheduler, now: Date())
+        guard quiet else {
+            idleQuietStreak = 0
+            idleRestartBlockedAVDs.removeAll()
+            return
+        }
+        idleQuietStreak += 1
+        guard idleQuietStreak >= EmulatorIdlePolicy.requiredQuietTicks else { return }
+        let candidates = await emulatorFleet.idleRestartCandidates()
+        guard !candidates.isEmpty else { return }
+        idleQuietStreak = 0
+        for avd in candidates where !idleRestartBlockedAVDs.contains(avd) {
+            await screenCapture.invalidate(avd: avd)
+            do {
+                try await emulatorFleet.idleRestart(avd: avd)
+            } catch {
+                idleRestartBlockedAVDs.insert(avd)
+                ShellLog.shared.warning(.lifecycle, "idle auto-restart failed", fields: [
+                    "avd": avd,
+                    "error": Self.describe(error),
+                ])
+            }
         }
     }
 

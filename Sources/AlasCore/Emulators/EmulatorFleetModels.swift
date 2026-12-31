@@ -69,6 +69,8 @@ public enum EmuIncident: String, Codable, Sendable, CaseIterable, Equatable {
     case crashHalt
     /// Serial present but `adb shell` unresponsive twice in a row.
     case stuck
+    /// Headless AVD relaunched after long idle uptime (maintenance).
+    case idleRestarted
 
     /// Wording for the notification body `{incident}` placeholder. Exact
     /// parity with Rust `EmuIncident::as_str`.
@@ -78,6 +80,7 @@ public enum EmuIncident: String, Codable, Sendable, CaseIterable, Equatable {
         case .crashRevived: return "crashed, auto-revived"
         case .crashHalt: return "crash-loop halt, manual start required"
         case .stuck: return "guest stuck (adb unresponsive)"
+        case .idleRestarted: return "idle auto-restart (maintenance)"
         }
     }
 }
@@ -211,6 +214,8 @@ public struct EmulatorFleetPolicy: Sendable, Equatable {
     public var switchStopPoll: TimeInterval = 0.3
     /// `switchMode`: settle delay after exit before relaunch.
     public var switchPostExitSettle: TimeInterval = 0.3
+    /// Uptime before the idle-restart guardian relaunches a headless AVD.
+    public var idleRestartThreshold: TimeInterval = 6 * 3600
 
     public init() {}
 
@@ -228,6 +233,8 @@ public enum EmulatorFleetError: Error, Equatable, Sendable, LocalizedError {
     case notReady
     case alreadyInMode
     case quickSwitchDisabled
+    case idleRestartDisabled
+    case notHeadless
     case adbFailed
     case stopTimeout
     case spawnFailed(String)
@@ -245,6 +252,8 @@ public enum EmulatorFleetError: Error, Equatable, Sendable, LocalizedError {
         case .notReady: return "not-ready"
         case .alreadyInMode: return "already-in-mode"
         case .quickSwitchDisabled: return "quick-switch-disabled"
+        case .idleRestartDisabled: return "idle-restart-disabled"
+        case .notHeadless: return "not-headless"
         case .adbFailed: return "adb-failed"
         case .stopTimeout: return "stop-timeout"
         case .spawnFailed: return "spawn-failed"

@@ -16,6 +16,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(prod.emulatorControlTier, .manual)
         XCTAssertFalse(prod.emulatorDefaultHeadless)
         XCTAssertFalse(prod.emulatorQuickSwitch)
+        XCTAssertTrue(prod.emulatorIdleRestart)
         XCTAssertEqual(prod.logRetentionDays, 14)
         XCTAssertEqual(prod.logSizeLimitGB, 5.0)
         XCTAssertTrue(prod.notifyEnabled)
@@ -57,6 +58,7 @@ final class AppSettingsTests: XCTestCase {
         settings.emulatorControlTier = .selfheal
         settings.emulatorDefaultHeadless = true
         settings.emulatorQuickSwitch = true
+        settings.emulatorIdleRestart = false
         settings.logRetentionDays = 30
         settings.logSizeLimitGB = 12.5
         settings.notifyEnabled = false
@@ -101,7 +103,8 @@ final class AppSettingsTests: XCTestCase {
         let expectedKeys: Set<String> = [
             "language", "autoStartEngine", "launchAtLogin", "ocrBackend", "uvPath", "port",
             "autoUpdateUpstream", "closeToTray", "hideDockInBackground", "emulatorControlTier",
-            "emulatorDefaultHeadless", "emulatorQuickSwitch", "logRetentionDays", "logSizeLimitGB",
+            "emulatorDefaultHeadless", "emulatorQuickSwitch", "emulatorIdleRestart",
+            "logRetentionDays", "logSizeLimitGB",
             "notifyEnabled", "notifySchedulerDeath", "notifyTaskComplete", "notifyEmulatorEvents",
             "notifyOnepush", "shellLogLevel",
         ]

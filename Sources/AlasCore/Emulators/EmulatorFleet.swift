@@ -22,6 +22,9 @@ public actor EmulatorFleet {
     private var opInFlight = false
     private var healState: [String: HealTrack] = [:]
     private var expectedStops: [String: Date] = [:]
+    /// First-observation anchors for the idle-uptime guardian, keyed by AVD
+    /// name and stamped with the observed qemu pid (a new pid restarts the clock).
+    private var idleAnchors: [String: (pid: Int32?, since: Date)] = [:]
     private var selfHealTask: Task<Void, Never>?
     private var selfHealGeneration: UUID?
     private var stateContinuations: [UUID: AsyncStream<FleetSnapshot>.Continuation] = [:]
@@ -125,6 +128,17 @@ public actor EmulatorFleet {
         let scan = await scanProcesses()
         let serials = await serialsByAVD()
         let inventory = avdInventory()
+        let observedNow = now()
+        for name in inventory {
+            let qemu = scan.running[name]
+            let runningFlag = qemu != nil || serials[name] != nil
+            if runningFlag {
+                if let anchor = idleAnchors[name], anchor.pid == qemu?.pid { continue }
+                idleAnchors[name] = (pid: qemu?.pid, since: observedNow)
+            } else {
+                idleAnchors.removeValue(forKey: name)
+            }
+        }
         let avds: [AvdStatus] = inventory.map { name in
             let qemu = scan.running[name]
             let runningFlag = qemu != nil || serials[name] != nil
@@ -244,6 +258,112 @@ public actor EmulatorFleet {
             serial: serials[avd]
         )
         try await switchModeWith(avd: avd, targetHeadless: targetHeadless, pre: pre)
+    }
+
+    // MARK: Idle-uptime maintenance
+
+    /// Running headless AVDs continuously observed for at least
+    /// `policy.idleRestartThreshold` since their current qemu pid appeared.
+    /// Anchors are refreshed by `refresh()`; windowed AVDs are never eligible.
+    public func idleRestartCandidates() -> [String] {
+        let observedNow = now()
+        return snapshot.avds.compactMap { avd in
+            guard avd.running, avd.mode == .headless,
+                  let anchor = idleAnchors[avd.name],
+                  observedNow.timeIntervalSince(anchor.since) >= policy.idleRestartThreshold
+            else { return nil }
+            return avd.name
+        }
+    }
+
+    /// Stop a headless AVD gracefully and relaunch it headless. Every gate
+    /// (switch, tier, MaaEnd mutex, AVD/binary) is checked BEFORE `emu kill`;
+    /// a failure after the kill halts the AVD like `switchMode`. Success
+    /// announces itself through `.idleRestarted` on the event stream.
+    public func idleRestart(avd: String) async throws {
+        guard acquirePermit() else { throw EmulatorFleetError.busy }
+        defer { releasePermit() }
+
+        let settings = settingsProvider()
+        guard settings.emulatorIdleRestart else { throw EmulatorFleetError.idleRestartDisabled }
+        let tier = ControlTier(settings.emulatorControlTier)
+        guard tier.allowsManualControl else { throw EmulatorFleetError.readOnly }
+        let scan = await scanProcesses()
+        guard let qemu = scan.running[avd] else { throw EmulatorFleetError.notRunning }
+        guard qemu.headless else { throw EmulatorFleetError.notHeadless }
+        if let reason = startBlockReason(tier: tier, name: avd, maaendPresent: scan.maaendPresent) {
+            throw EmulatorFleetError.fromBlockReason(reason) ?? .maaendMutex
+        }
+        guard avdInventory().contains(avd) else { throw EmulatorFleetError.noSuchAVD }
+        guard FileManager.default.fileExists(atPath: environment.emulatorURL.path) else {
+            throw EmulatorFleetError.emulatorBinaryMissing
+        }
+        let serials = await serialsByAVD()
+        guard let serial = serials[avd] else { throw EmulatorFleetError.notReady }
+
+        markExpectedStop(name: avd)
+        guard await runAdb(
+            ["-s", serial, "emu", "kill"],
+            timeout: policy.emuKillTimeout
+        ) != nil else {
+            clearExpectedStop(name: avd)
+            throw EmulatorFleetError.adbFailed
+        }
+
+        let deadline = now().addingTimeInterval(policy.switchStopTimeout)
+        var exited = false
+        while true {
+            if !(await isAVDRunning(avd)) {
+                exited = true
+                break
+            }
+            if now() >= deadline { break }
+            do {
+                try await sleeper(policy.switchStopPoll)
+            } catch {
+                setHalt(name: avd)
+                throw EmulatorFleetError.stopTimeout
+            }
+        }
+        if !exited {
+            setHalt(name: avd)
+            throw EmulatorFleetError.stopTimeout
+        }
+        if policy.switchPostExitSettle > 0 {
+            do {
+                try await sleeper(policy.switchPostExitSettle)
+            } catch {
+                setHalt(name: avd)
+                throw EmulatorFleetError.stopTimeout
+            }
+        }
+
+        // Re-check the gates (MaaEnd may have appeared, tier/switch may have
+        // changed while the old emulator was exiting).
+        let freshSettings = settingsProvider()
+        let freshScan = await scanProcesses()
+        if let reason = startBlockReason(
+            tier: ControlTier(freshSettings.emulatorControlTier),
+            name: avd,
+            maaendPresent: freshScan.maaendPresent
+        ) {
+            setHalt(name: avd)
+            throw EmulatorFleetError.fromBlockReason(reason) ?? .maaendMutex
+        }
+        guard freshSettings.emulatorIdleRestart else {
+            setHalt(name: avd)
+            throw EmulatorFleetError.idleRestartDisabled
+        }
+
+        do {
+            _ = try await spawnEmulator(avd: avd, headless: true)
+            clearHaltWithMode(name: avd, headless: true)
+        } catch {
+            setHalt(name: avd)
+            throw error
+        }
+        idleAnchors.removeValue(forKey: avd)
+        emitEvent(EmuEvent(avd: avd, incident: .idleRestarted))
     }
 
     // MARK: Self-heal
