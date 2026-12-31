@@ -10,9 +10,9 @@
 
 ## D-2 摘补丁无自动闭环
 
-- **现状**：`scripts/check_patch_adoption.sh` 为 advisory 探针（探测成功时恒 exit 0，命中仅写入 step summary / canary issue）；不会自动改 `patches/manifest.json` 或删除补丁文件。
+- **现状**：`scripts/check_patch_adoption.sh` 为 advisory 探针（探测成功时恒 exit 0）；命中会写入 step summary、canary 失败 issue，绿色 run 时自动开启/刷新一条 `patch-adoption` 标签维护 Issue（2026-12-31 落地）；不会自动改 `patches/manifest.json` 或删除补丁文件。
 - **影响**：退役补丁仍需人工确认 + 手工移除 + 重跑 `scripts/verify_patches.sh`。
-- **建议**：刻意为之——自动改清单的风险大于收益（误判会静默丢热修）。若上游长期稳定，可考虑探针命中后自动开 maintenance issue 提醒，而不是自动移除。
+- **建议**：刻意为之——自动改清单的风险大于收益（误判会静默丢热修）。维持「Issue 提醒 + 人工摘除」闭环即可。
 
 ## D-3 反向试应用为精确匹配，存在假阴性
 

@@ -661,24 +661,24 @@
         }
       }
     },
-    "Applied bundle hash matches the bundled patch queue (%@).": {
+    "Applied bundle hash matches the bundled patch series (%@).": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "適用済みバンドルのハッシュが同梱のパッチキューと一致しています（%@）。"
+            "value": "適用済みバンドルのハッシュが同梱のパッチシリーズと一致しています（%@）。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已应用的补丁包哈希与内置补丁队列一致（%@）。"
+            "value": "已应用的补丁包哈希与内置补丁序列一致（%@）。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "已套用的補丁包雜湊與內建補丁佇列一致（%@）。"
+            "value": "已套用的補丁包雜湊與內建補丁序列一致（%@）。"
           }
         }
       }
@@ -1915,6 +1915,50 @@
         }
       }
     },
+    "Crash report contents are listed in the diagnostic bundle; attach them manually only if asked.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "クラッシュレポートの内容は診断バンドルのインデックスに記載されます。依頼があった場合のみ手動で添付してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "崩溃报告内容已列入诊断包索引；仅在要求时手动附上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "當機報告內容已列入診斷包索引；僅在要求時手動附上。"
+          }
+        }
+      }
+    },
+    "Crash reports": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "クラッシュレポート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "崩溃报告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "當機報告"
+          }
+        }
+      }
+    },
     "Crashed AVDs auto-revive after 300s minimum uptime; crash loops halt for manual start.": {
       "localizations": {
         "ja": {
@@ -3081,6 +3125,28 @@
         }
       }
     },
+    "Export diagnostic bundle (zip)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "診断バンドルをエクスポート（zip）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出诊断包（zip）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "匯出診斷包（zip）"
+          }
+        }
+      }
+    },
     "Export failed: %@": {
       "localizations": {
         "ja": {
@@ -3143,6 +3209,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已將 %@ 匯出至 %@"
+          }
+        }
+      }
+    },
+    "Exporting…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "エクスポート中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在导出…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "正在匯出…"
           }
         }
       }
@@ -5457,24 +5545,24 @@
         }
       }
     },
-    "No last-good patch bundle recorded in state/sync.json yet. Run an update to apply the patch queue.": {
+    "No last-good patch bundle recorded in state/sync.json yet. Run an update to apply the patch series.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "state/sync.json に前回正常なパッチバンドルの記録がまだありません。更新を実行してパッチキューを適用してください。"
+            "value": "state/sync.json に前回正常なパッチバンドルの記録がまだありません。更新を実行してパッチシリーズを適用してください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "state/sync.json 中尚未记录上次可用的补丁包。请运行一次更新以应用补丁队列。"
+            "value": "state/sync.json 中尚未记录上次可用的补丁包。请运行一次更新以应用补丁序列。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "state/sync.json 中尚未記錄上次可用的補丁包。請執行一次更新以套用補丁佇列。"
+            "value": "state/sync.json 中尚未記錄上次可用的補丁包。請執行一次更新以套用補丁序列。"
           }
         }
       }
@@ -6073,24 +6161,24 @@
         }
       }
     },
-    "Patch Queue": {
+    "Patch Series": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "パッチキュー"
+            "value": "パッチシリーズ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "补丁队列"
+            "value": "补丁序列"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "補丁佇列"
+            "value": "補丁序列"
           }
         }
       }
@@ -7741,6 +7829,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "立即儲存；在下次啟動/重新啟動引擎時以 ALAS_OCR_BACKEND=%@ 傳給橋接。"
+          }
+        }
+      }
+    },
+    "Saved: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存先：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已儲存：%@"
           }
         }
       }

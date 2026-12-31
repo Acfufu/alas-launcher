@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 import AlasCore
 
 // MARK: - Pipeline errors
@@ -245,6 +246,9 @@ final class AppModel {
     var lastFailure: LastFailureRecord?
     var shellLogPathCopied = false
     var lastFailureCopied = false
+    var diagnosticExporting = false
+    var diagnosticExportPath: String?
+    var diagnosticExportError: String?
     var shellLogPathCopyResetToken: UUID?
     var lastFailureCopyResetToken: UUID?
 
@@ -1432,6 +1436,58 @@ final class AppModel {
             guard let self, self.lastFailureCopyResetToken == token else { return }
             self.lastFailureCopied = false
         }
+    }
+
+    /// Exports a redacted diagnostic bundle zip via a save panel (observability
+    /// phase 2). Runs off the main actor; result surfaces in the Diagnostics page.
+    func exportDiagnosticBundle() {
+        guard !diagnosticExporting else { return }
+        diagnosticExporting = true
+        diagnosticExportPath = nil
+        diagnosticExportError = nil
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.zip]
+        panel.nameFieldStringValue = "Alas-diagnostics-\(formatter.string(from: Date())).zip"
+        panel.canCreateDirectories = true
+        panel.begin { [weak self] response in
+            guard let self else { return }
+            guard response == .OK, let destination = panel.url else {
+                self.diagnosticExporting = false
+                return
+            }
+            let paths = self.paths
+            let backend = self.settings.ocrBackend.rawValue
+            Task.detached(priority: .userInitiated) {
+                let entries = DiagnosticBundle.entries(paths: paths, ocrBackend: backend)
+                do {
+                    try DiagnosticBundle.writeZip(entries: entries, to: destination)
+                    let attrs = try? FileManager.default.attributesOfItem(atPath: destination.path)
+                    let bytes = (attrs?[.size] as? Int) ?? 0
+                    await MainActor.run {
+                        self.diagnosticExporting = false
+                        self.diagnosticExportPath = destination.path
+                        ShellLog.shared.info(.lifecycle, "diagnostic bundle exported", fields: ["bytes": String(bytes)])
+                        NSWorkspace.shared.activateFileViewerSelecting([destination])
+                    }
+                } catch {
+                    let message = String(describing: error)
+                    await MainActor.run {
+                        self.diagnosticExporting = false
+                        self.diagnosticExportError = message
+                        ShellLog.shared.error(.lifecycle, "diagnostic bundle export failed", fields: ["error": message])
+                    }
+                }
+            }
+        }
+    }
+
+    func revealCrashReports() {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        NSWorkspace.shared.open(dir)
     }
 
     /// Dev-only: inject synthetic ANSI/CJK log lines to exercise the terminal

@@ -130,7 +130,7 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 
 - **唯一入口**：所有对上游的修改都放在 `patches/`；`patches/manifest.json` 记录 `upstream_base`、每个补丁的 `id` / `file` / `summary` / `source_commit` / `upstream_status` / `assets_overlay` / `hotfix_refs`。
 - **新增或修改补丁**：从干净上游生成最小补丁 `patches/NNN-topic.patch`，在 `manifest.json` 登记并写明来源提交与是否等待上游合并；运行 `scripts/verify_patches.sh` 与 `pytest bridge/tests/ -q`，提交时保持 CI 全绿。
-- **精简**：上游已合并的修复应从 manifest 与目录中移除，只保留仍需要的热修；优先向上游提 PR，避免分叉膨胀。每日金丝雀会对等待上游的补丁做反向试应用（Applied-Upstream 探测，`scripts/check_patch_adoption.sh`），命中即提示可退役，移除前仍需人工确认。
+- **精简**：上游已合并的修复应从 manifest 与目录中移除，只保留仍需要的热修；优先向上游提 PR，避免分叉膨胀。每日金丝雀会对等待上游的补丁做反向试应用（Applied-Upstream 探测，`scripts/check_patch_adoption.sh`），命中即提示可退役，移除前仍需人工确认；绿色金丝雀命中时自动开启并保持更新一条 `patch-adoption` 标签 Issue（仅提醒，探针不会改动 manifest）。
 - **运行时行为**：应用启动或手动更新时会把补丁重新应用到干净上游检出；不要在 `upstream/` 中手工改代码，改动会在下次同步时被重置。
 - **权重资产**：ONNX/ANE 权重不进仓库，放在数据目录 `models/`；通过 `ALAS_OCR_MODEL_DIR` 与 `ALAS_OCR_BACKEND`（`cpu` / `ane`）传给桥接。
 
@@ -186,7 +186,7 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 - 菜单栏图标在关闭主窗口后保持运行；如需彻底退出请使用菜单栏菜单。
 - 模拟器控制默认档位为 `manual`；`selfheal` 档位会对崩溃的模拟器自动重启，并在 300 秒内连续崩溃时熔断等待手动启动。`MaaEnd.app` 运行时阻止启动模拟器。
 - 首次启动慢或界面等待：查看 `~/Library/Logs/Alas/bridge.log`，通常是 `uv sync` 或上游克隆耗时。
-- 壳自身排障：日志终端可在 `ALAS | 壳` 之间切换，壳日志写入 `~/Library/Logs/Alas/shell.log`（5 MB × 3 轮转）；在「设置 → MCP 与诊断」可调整日志级别（DEBUG/INFO/WARNING/ERROR）、定位壳日志文件并查看最近一次失败快照（`state/last_failure.json`，含 `bridge.log` 末尾 2 KB）。
+- 壳自身排障：日志终端可在 `ALAS | 壳` 之间切换，壳日志写入 `~/Library/Logs/Alas/shell.log`（5 MB × 3 轮转）；在「设置 → MCP 与诊断」可调整日志级别（DEBUG/INFO/WARNING/ERROR）、定位壳日志文件并查看最近一次失败快照（`state/last_failure.json`，含 `bridge.log` 末尾 2 KB）。一键**导出诊断包（zip）**：版本/profile/路径摘要、`shell.log`、`bridge.log` 尾部、最近失败快照、同步状态、补丁清单、错误目录索引与崩溃报告索引；token 等凭据统一脱敏，家目录改写为 `~`。诊断页同时可直接打开崩溃报告目录（`~/Library/Logs/DiagnosticReports`）。
 - 模拟器列表为空：确认 `~/.android/avd/*.ini` 存在（或设置 `ANDROID_AVD_HOME`）且 Android SDK 路径正确，然后点击模拟器页的重新扫描按钮。
 - 端口冲突：在「设置 → General」修改端口（下次引擎启动生效），或退出占用 `22267` 的其他实例。
 

@@ -176,7 +176,7 @@ struct UpdatesView: View {
     private var patchQueueCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Patch Queue", systemImage: "square.stack.3d.up")
+                Label("Patch Series", systemImage: "square.stack.3d.up")
                     .font(.headline)
                 Spacer()
                 if let hash = model.patchManifestHash {
@@ -241,13 +241,13 @@ struct UpdatesView: View {
                         Image(systemName: model.patchesApplied ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(model.patchesApplied ? .green : .orange)
                         Text(model.patchesApplied
-                             ? "Applied bundle hash matches the bundled patch queue (\(appliedHash.prefix(10)))."
+                             ? "Applied bundle hash matches the bundled patch series (\(appliedHash.prefix(10)))."
                              : "Applied bundle hash \(appliedHash.prefix(10)) differs from bundled \(model.patchManifestHash?.prefix(10) ?? "—"). Repair by running Update Now.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("No last-good patch bundle recorded in state/sync.json yet. Run an update to apply the patch queue.")
+                    Text("No last-good patch bundle recorded in state/sync.json yet. Run an update to apply the patch series.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

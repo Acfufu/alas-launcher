@@ -145,3 +145,30 @@ jobs:
             gh issue comment "$issue_number" --body "Upstream canary is green again on ${GITHUB_REF_NAME} @ ${GITHUB_SHA} (${run_url}). Closing."
             gh issue close "$issue_number"
           fi
+
+      - name: File retirement issue on Applied-Upstream hits (green run)
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! grep -q '^ADOPTED' "$RUNNER_TEMP/adoption.log" 2>/dev/null; then
+            echo "[adoption] no Applied-Upstream hits on a green run; nothing to file"
+            exit 0
+          fi
+          gh label create patch-adoption --color c5def5 \
+            --description "Pending-upstream patch already merged upstream; retirement candidate" \
+            >/dev/null 2>&1 || true
+          body="## Applied-Upstream probe hit on a green canary run"
+          body+=$'\n\nThese pending-upstream patches reverse-apply cleanly against the current upstream HEAD — upstream already contains their changes. Verify manually, then retire them from `patches/` (the probe never edits the manifest itself):'
+          body+=$'\n\n| Patch | File |\n| --- | --- |\n'
+          body+=$(grep '^ADOPTED' "$RUNNER_TEMP/adoption.log" | awk -F'\t' '{print "| `" $2 "` | `" $3 "` |"}')
+          body+=$'\n\nCanary run: '"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          issue_number="$(gh issue list --label patch-adoption --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$issue_number" ]; then
+            printf '%s\n' "$body" | gh issue edit "$issue_number" --body-file -
+            gh issue comment "$issue_number" --body "Refreshed by canary run ${GITHUB_RUN_ID} — still hitting Applied-Upstream."
+          else
+            printf '%s\n' "$body" | gh issue create \
+              --label patch-adoption --title "Patch retirement candidates (Applied-Upstream)" --body-file -
+          fi

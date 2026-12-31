@@ -339,6 +339,11 @@ struct DiagnosticsSettingsPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.locale) private var locale
 
+    private var crashReportsDir: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+    }
+
     var body: some View {
         Form {
             Section("Local MCP server") {
@@ -445,6 +450,27 @@ struct DiagnosticsSettingsPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
                 }
+                HStack(spacing: 8) {
+                    Button {
+                        model.exportDiagnosticBundle()
+                    } label: {
+                        Label(model.diagnosticExporting ? "Exporting…" : "Export diagnostic bundle (zip)", systemImage: "doc.zipper")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(model.diagnosticExporting)
+                }
+                if let path = model.diagnosticExportPath {
+                    Text("Saved: \(path)")
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                }
+                if let error = model.diagnosticExportError {
+                    Text("Export failed: \(error)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
             }
 
             Section("Diagnostics") {
@@ -465,6 +491,16 @@ struct DiagnosticsSettingsPage: View {
                         ? String(localized: LocalizedStringResource("present", locale: locale))
                         : String(localized: LocalizedStringResource("missing", locale: locale))
                 )
+                LabeledContent("Crash reports", value: crashReportsDir.path)
+                Button {
+                    model.revealCrashReports()
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                }
+                .buttonStyle(.glass)
+                Text("Crash report contents are listed in the diagnostic bundle; attach them manually only if asked.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Keyboard shortcuts") {
