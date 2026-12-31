@@ -40,18 +40,9 @@ scripts/build_install_mac.sh --release   # build, sign, and install /Application
 scripts/build_install_mac.sh --dev       # dev profile: AlasDev.app (moe.taiho.alas.dev, port 22367)
 ```
 
-The script generates `Alas.xcodeproj` with `xcodegen`, builds with `xcodebuild`, auto-selects an `Apple Development` identity from the keychain to sign and verify, and installs into `/Applications`. Pass `--identity NAME` or set `SIGN_IDENTITY` to choose an identity; `--no-install` stops after signing. It never touches `/Applications/AzurLaneAutoScript.app`.
+The script generates `Alas.xcodeproj` with `xcodegen`, builds with `xcodebuild`, auto-selects an `Apple Development` identity from the keychain to sign and verify, and installs into `/Applications`. Pass `--identity NAME` or set `SIGN_IDENTITY` to choose an identity; `--no-install` stops after signing.
 
 The first launch downloads the upstream repository and installs Python dependencies, which can take a few minutes; once ready, the bridge listens on `127.0.0.1:22267` and the UI shows the engine status.
-
-**Migrating from the legacy app**
-
-```bash
-scripts/migrate_from_legacy.sh --dry-run   # preview
-scripts/migrate_from_legacy.sh            # read-only copy of configs, models, and settings
-```
-
-Migration only reads the legacy `/Applications/AzurLaneAutoScript.app` and its settings file and never modifies the legacy app. Existing files in the target are skipped unless `--force` is given. Both apps use port `22267` by default — do not run them at the same time.
 
 ## How it works
 
@@ -75,12 +66,12 @@ bridge/tests/             Python bridge tests (pytest)
 patches/                  manifest.json, minimal upstream patches, assets_overlay/
 python-env/               pyproject.toml + uv.lock (no venv committed)
 Support/                  entitlements, copy_resources.sh, xcodegen-generated Info.plist config
-scripts/                  build_install_mac.sh, migrate_from_legacy.sh,
-                          verify_patches.sh, check_patch_adoption.sh, phase0_gate.sh
+scripts/                  build_install_mac.sh, verify_patches.sh,
+                          check_patch_adoption.sh, phase0_gate.sh
 .github/workflows/        ci.yml (Swift + bridge + docs), upstream-canary.yml, release.yml
 ```
 
-The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30 when the observation window closed early; history remains only in the local backup outside the repository.
+The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30; the legacy `/Applications/AzurLaneAutoScript.app` and its data were retired on 2026-12-31.
 
 **Runtime layout** (production profile; the dev profile replaces `Alas` with `Alas-Dev`, uses port `22367` and bundle ID `moe.taiho.alas.dev`)
 
@@ -105,14 +96,11 @@ macOS 26 or later only, currently verified only on Apple Silicon / macOS 27.3; [
 ### Do I need Docker?
 No. The first launch creates a venv in the user data directory with `uv` and installs locked dependencies from `python-env/uv.lock`; Docker and a system Python are not required.
 
-### Will it touch my existing /Applications/AzurLaneAutoScript.app or old config?
-No. The build script and migration tool are read-only on the legacy app and never touch `/Applications/AzurLaneAutoScript.app`. Migration runs via `scripts/migrate_from_legacy.sh` (skips existing target files by default). Both apps default to port `22267`; do not run them at the same time.
-
 ### What is downloaded on first launch, and how long does it take?
 The app clones the `LmeSzinc/AzurLaneAutoScript` upstream repository and installs Python dependencies with `uv sync --frozen`, which can take several minutes. OCR weights (ONNX/ANE) are not shipped with the repository; place them in the data directory `models/`. Once ready, the bridge listens on `127.0.0.1:22267`.
 
-### How do I go back to the legacy app? What if a sync or patch fails?
-Quit `Alas.app` and launch `/Applications/AzurLaneAutoScript.app` directly to fall back (both default to port `22267`). A failed upstream sync or patch apply rolls back atomically to `last_good_sha` and the patch snapshot; see the [Rollback manual](#rollback-manual).
+### What if a sync or patch fails?
+A failed upstream sync or patch apply rolls back atomically to `last_good_sha` and the patch snapshot; see the [Rollback manual](#rollback-manual).
 
 ## Development and tests
 
@@ -162,25 +150,19 @@ The local stdio MCP server lives at `/Applications/Alas.app/Contents/Resources/m
 
 ## Rollback manual
 
-### Migration status (migrated 2026-12-27; observation window closed early on 2026-12-30)
+### Migration and retirement status (migrated 2026-12-27; observation window closed early on 2026-12-30; legacy shell retired 2026-12-31)
 
-This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to the pure Swift native shell. The active code is `Sources/`, `bridge/`, `patches/`, and `python-env/`. The old Rust/Tauri files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30; history remains only in the local backup outside the repository.
+This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to the pure Swift native shell. The active code is `Sources/`, `bridge/`, `patches/`, and `python-env/`. The old Rust/Tauri files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30. The legacy `/Applications/AzurLaneAutoScript.app`, its data, and the old fork (`Acfufu/AzurLaneAutoScript`, archived read-only) were retired on 2026-12-31; rollback no longer depends on the legacy app.
 
-### 1. Fall back to the legacy app
-
-1. Quit `/Applications/Alas.app` completely (menu-bar icon → Quit, or `⌘Q`).
-2. Launch `/Applications/AzurLaneAutoScript.app`. Migration is read-only for the legacy app, configs, and settings, so the legacy app remains usable as-is.
-3. Both apps use port `22267` by default; make sure the new app has exited before starting the legacy one, and do not run both launchers against the same emulator fleet at once.
-
-### 2. Upstream sync or patch failure
+### 1. Upstream sync or patch failure
 
 - Updates are atomic: if any step after touching the working tree fails (fetch, patch apply, import check), the app runs `git reset --hard` to `last_good_sha` and restores the patch snapshot in `state/last_good_patch_bundle/`. The Updates page reports the failure and rollback outcome.
 - Check `~/Library/Logs/Alas/bridge.log` and the error on the Updates page. If upstream changed, update the patch per [Patch maintenance](#patch-maintenance), verify it, then trigger the update again.
 - Do not edit `~/Library/Application Support/Alas/upstream/` directly: manual edits are overwritten or fail validation on the next sync.
 
-### 3. App binary or data recovery
+### 2. App binary or data recovery
 
-- **Binary rollback**: download the previous version's `Alas.app` from an older GitHub Release, or check out the historical tag and re-run `scripts/build_install_mac.sh --release` to overwrite `/Applications/Alas.app`; alternatively use section 1 to return to the legacy app immediately.
+- **Binary rollback**: download the previous version's `Alas.app` from an older GitHub Release, or check out the historical tag and re-run `scripts/build_install_mac.sh --release` to overwrite `/Applications/Alas.app`.
 - **Config and state backups**: back up `~/Library/Application Support/Alas/config/` and `state/settings.json` before manual edits. `state/runtime.json` is rewritten when the engine starts.
 - **Full runtime rebuild**: quit the app, rename `~/Library/Application Support/Alas/` (keep a copy of `config/`) and `~/Library/Logs/Alas/` to a backup location, then relaunch. The app re-clones upstream, builds the venv, and writes default state; delete the old backup once verified.
 

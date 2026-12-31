@@ -10,6 +10,8 @@ SSE bridge lives in `bridge/alas_bridge`; every change to upstream ALAS ships as
 patch in `patches/` listed in `patches/manifest.json`. The legacy Tauri shell
 (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`) and its CI job were removed on
 2026-12-30 when the observation window closed early — do not reintroduce them.
+The legacy `/Applications/AzurLaneAutoScript.app`, its data, and the old fork
+were retired on 2026-12-31.
 
 ## Commands
 
@@ -29,10 +31,9 @@ bash scripts/phase0_gate.sh                               # full Phase 0 gate (c
 python3 scripts/check_readmes.py                          # README links, anchors, bilingual alignment
 python3 scripts/check_localization.py <derived-data-dir>  # string catalog drift (CI: build/ci-derived)
 
-# Build / install (never touches /Applications/AzurLaneAutoScript.app)
+# Build / install
 scripts/build_install_mac.sh --dev --no-install
 scripts/build_install_mac.sh --release
-scripts/migrate_from_legacy.sh --dry-run
 ```
 
 ## Rules

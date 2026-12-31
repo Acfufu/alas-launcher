@@ -40,18 +40,9 @@ scripts/build_install_mac.sh --release   # 构建、签名并安装 /Application
 scripts/build_install_mac.sh --dev       # 开发档：AlasDev.app（moe.taiho.alas.dev，端口 22367）
 ```
 
-脚本会用 `xcodegen` 生成 `Alas.xcodeproj`，以 `xcodebuild` 构建，自动选择钥匙串中的 `Apple Development` 证书签名并校验，再安装到 `/Applications`。可用 `--identity NAME` 或环境变量 `SIGN_IDENTITY` 指定签名身份，`--no-install` 只构建签名不安装。脚本不会触碰 `/Applications/AzurLaneAutoScript.app`。
+脚本会用 `xcodegen` 生成 `Alas.xcodeproj`，以 `xcodebuild` 构建，自动选择钥匙串中的 `Apple Development` 证书签名并校验，再安装到 `/Applications`。可用 `--identity NAME` 或环境变量 `SIGN_IDENTITY` 指定签名身份，`--no-install` 只构建签名不安装。
 
 首次启动需要下载上游仓库并安装 Python 依赖，可能耗时数分钟；完成后本地桥接监听 `127.0.0.1:22267`，界面显示引擎状态。
-
-**从旧版迁移**
-
-```bash
-scripts/migrate_from_legacy.sh --dry-run   # 预览
-scripts/migrate_from_legacy.sh            # 只读拷贝配置、模型与设置到新数据目录
-```
-
-迁移只读取旧 `/Applications/AzurLaneAutoScript.app` 与旧设置文件，不修改旧应用；目标文件已存在时默认跳过，`--force` 才覆盖。新旧应用默认都使用 `22267` 端口，请勿同时运行。
 
 ## 它怎么工作
 
@@ -74,12 +65,12 @@ bridge/tests/             bridge Python 测试（pytest）
 patches/                  manifest.json、最小上游补丁与 assets_overlay/
 python-env/               pyproject.toml + uv.lock（不提交 venv）
 Support/                  entitlements、copy_resources.sh、xcodegen 生成的 Info.plist 配置
-scripts/                  build_install_mac.sh、migrate_from_legacy.sh、
-                          verify_patches.sh、check_patch_adoption.sh、phase0_gate.sh
+scripts/                  build_install_mac.sh、verify_patches.sh、
+                          check_patch_adoption.sh、phase0_gate.sh
 .github/workflows/        ci.yml（Swift + bridge + docs）、upstream-canary.yml、release.yml
 ```
 
-旧 Tauri 壳目录（`src/`、`ui/`、`assets/patches/`、`Cargo.toml` 等）与旧 CI 任务已于 2026-12-30 观察期提前结束时移除；历史仅存于仓库外的本地备份。
+旧 Tauri 壳目录（`src/`、`ui/`、`assets/patches/`、`Cargo.toml` 等）与旧 CI 任务已于 2026-12-30 移除；旧 `/Applications/AzurLaneAutoScript.app` 及旧数据已于 2026-12-31 退役清理。
 
 **运行时布局**（生产档；开发档把 `Alas` 换成 `Alas-Dev`，端口 `22367`，bundle ID `moe.taiho.alas.dev`）
 
@@ -104,14 +95,11 @@ scripts/                  build_install_mac.sh、migrate_from_legacy.sh、
 ### 需要 Docker 吗？
 不需要。首次启动用 `uv` 在用户数据目录创建 venv，并按 `python-env/uv.lock` 安装锁定依赖，不依赖 Docker 或系统 Python。
 
-### 会改动我现有的 /Applications/AzurLaneAutoScript.app 或旧配置吗？
-不会。构建脚本与迁移工具对旧应用只读，不会触碰 `/Applications/AzurLaneAutoScript.app`；迁移用 `scripts/migrate_from_legacy.sh`（默认跳过已存在的目标文件）。新旧应用默认都用 `22267` 端口，请勿同时运行。
-
 ### 首次启动会下载什么、要多久？
 会克隆 `LmeSzinc/AzurLaneAutoScript` 上游仓库并用 `uv sync --frozen` 安装 Python 依赖，可能耗时数分钟；OCR 权重（ONNX/ANE）不随仓库分发，放在数据目录 `models/`。就绪后桥接监听 `127.0.0.1:22267`。
 
-### 怎么退回旧版？同步或补丁失败怎么办？
-退出 `Alas.app` 后直接启动 `/Applications/AzurLaneAutoScript.app` 即可回退（两者默认共用 `22267` 端口）。上游同步或打补丁失败会自动原子回滚到 `last_good_sha` 与补丁快照，详见[回滚手册](#回滚手册)。
+### 同步或补丁失败怎么办？
+上游同步或打补丁失败会自动原子回滚到 `last_good_sha` 与补丁快照，详见[回滚手册](#回滚手册)。
 
 ## 开发与测试
 
@@ -161,25 +149,19 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 
 ## 回滚手册
 
-### 迁移状态（2026-12-27 迁移；观察期 2026-12-30 提前结束）
+### 迁移与退役状态（2026-12-27 迁移；观察期 2026-12-30 提前结束；旧版 2026-12-31 退役）
 
-本仓库已从旧 Tauri 2（Rust）跨平台壳迁移到纯 Swift 原生壳。当前主线是 `Sources/`、`bridge/`、`patches/` 与 `python-env/`；旧 Rust/Tauri 目录（`src/`、`ui/`、`assets/patches/`、`Cargo.toml` 等）及旧 CI 任务已于 2026-12-30 移除，历史仅存于仓库外的本地备份。
+本仓库已从旧 Tauri 2（Rust）跨平台壳迁移到纯 Swift 原生壳。当前主线是 `Sources/`、`bridge/`、`patches/` 与 `python-env/`；旧 Rust/Tauri 目录（`src/`、`ui/`、`assets/patches/`、`Cargo.toml` 等）及旧 CI 任务已于 2026-12-30 移除。旧 `/Applications/AzurLaneAutoScript.app`、旧数据与旧 fork（`Acfufu/AzurLaneAutoScript` 已归档只读）已于 2026-12-31 退役清理，回退不再依赖旧应用。
 
-### 1. 日常使用回退到旧版
-
-1. 完全退出 `/Applications/Alas.app`（菜单栏图标 → 退出，或 `⌘Q`）。
-2. 启动 `/Applications/AzurLaneAutoScript.app`。迁移脚本对旧应用、旧配置与旧设置均为只读，旧版可原样使用。
-3. 两个应用默认都占用 `22267` 端口，回退前先确认新应用已退出；同时不要并行运行两套启动器控制同一批模拟器。
-
-### 2. 上游同步或补丁失败
+### 1. 上游同步或补丁失败
 
 - 应用更新是原子的：只要改动过运行树后任一步失败（拉取、应用补丁、导入校验），会自动 `git reset --hard` 回 `last_good_sha` 并恢复 `state/last_good_patch_bundle/` 中的补丁快照；更新页会显示失败原因与回滚结果。
 - 查看 `~/Library/Logs/Alas/bridge.log` 与「Updates」页的错误信息；确认是上游变更后，按[补丁维护](#补丁维护)更新补丁并验证，再手动触发更新。
 - 不要直接编辑 `~/Library/Application Support/Alas/upstream/`：任何手工修改都会在下次同步时被覆盖或触发校验失败。
 
-### 3. 应用本体或数据恢复
+### 2. 应用本体或数据恢复
 
-- **应用本体回滚**：从历史 GitHub Release 下载上一版本的 `Alas.app`，或检出历史 tag 重新执行 `scripts/build_install_mac.sh --release` 覆盖安装 `/Applications/Alas.app`；在此之前可随时按第 1 节退回旧版。
+- **应用本体回滚**：从历史 GitHub Release 下载上一版本的 `Alas.app`，或检出历史 tag 重新执行 `scripts/build_install_mac.sh --release` 覆盖安装 `/Applications/Alas.app`。
 - **配置与状态备份**：手动改动前备份 `~/Library/Application Support/Alas/config/` 与 `state/settings.json`。`state/runtime.json` 在引擎启动时自动重写。
 - **彻底重建运行环境**：退出应用后，把 `~/Library/Application Support/Alas/`（保留 `config/` 备份）与 `~/Library/Logs/Alas/` 重命名到备份位置，重新启动应用即可重新克隆上游、构建 venv 并写入默认状态；确认无误后再删除旧备份。
 

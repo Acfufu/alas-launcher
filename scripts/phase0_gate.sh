@@ -11,7 +11,7 @@
 #   b. scripts/verify_patches.sh applies every patch with 0 conflicts and the
 #      import smoke test passes on the patched tree
 #   c. architecture §2.2 runtime projection + read-only ONNX models + a test
-#      instance config copied from the legacy app
+#      instance config copied from the installed data root
 #   d. break checks: a corrupted patch context and a bare interpreter (missing
 #      deps) must both fail verify_patches.sh loudly (non-zero, named cause)
 #   e. live alas_bridge on 127.0.0.1:22367 (scratch port; never 22267)
@@ -20,14 +20,14 @@
 #      (CPU, 3 repetitions on a real game screenshot crop)
 #   h. ANE (CoreML) backend on the same image: 3 repetitions + CPU parity
 #   i. teardown: only our own bridge process group is stopped; 22367 free and
-#      22267 still owned by the untouched legacy process (lsof before/after)
+#      22267 still owned by the untouched production process (lsof before/after)
 #
 # Safety (hard constraints)
-#   The user's live legacy ALAS is RUNNING:
-#     /Applications/AzurLaneAutoScript.app, backend on 127.0.0.1:22267,
-#     emulator online.
-#   This script treats the legacy app as strictly READ-ONLY (it only reads the
-#   ONNX model files, config/alas.json and the docs screenshots). It never
+#   The user's live production ALAS may be RUNNING on 127.0.0.1:22267
+#   (/Applications/Alas.app, emulator online).
+#   This script treats the installed data root
+#   (~/Library/Application Support/Alas) as strictly READ-ONLY (it only reads
+#   the ONNX model files, config/alas.json and the docs screenshots). It never
 #   binds 22267, never starts an ALAS scheduler instance (only GET on the
 #   read-only scheduler snapshot), and never kills a process it did not start.
 #   All scratch files live under $GATE_DIR (default /tmp/alas-gate).
@@ -42,7 +42,8 @@
 #   UPSTREAM_REPO_URL   upstream clone URL
 #   UPSTREAM_REF        upstream branch (default master)
 #   UPSTREAM_SHA_MARKER marker file (default /tmp/alas-p0-verify/UPSTREAM_SHA)
-#   LEGACY_APP          legacy checkout root (read-only)
+#   ALAS_DATA_ROOT      installed data root, read-only source
+#                       (default ~/Library/Application Support/Alas)
 #
 # Prints one PASS / FAIL line per check; exits non-zero when any check failed.
 set -uo pipefail
@@ -52,13 +53,13 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 GATE_DIR="${GATE_DIR:-/tmp/alas-gate}"
 PORT="${GATE_PORT:-22367}"
-LEGACY_PORT=22267
+PROD_PORT=22267
 UPSTREAM_REPO_URL="${UPSTREAM_REPO_URL:-https://github.com/LmeSzinc/AzurLaneAutoScript.git}"
 UPSTREAM_REF="${UPSTREAM_REF:-master}"
 UPSTREAM_SHA_MARKER="${UPSTREAM_SHA_MARKER:-/tmp/alas-p0-verify/UPSTREAM_SHA}"
-LEGACY_APP="${LEGACY_APP:-/Applications/AzurLaneAutoScript.app/Contents/AzurLaneAutoScript}"
-LEGACY_MODELS="$LEGACY_APP/bin/cnocr_models"
-LEGACY_CONFIG="$LEGACY_APP/config/alas.json"
+DATA_ROOT="${ALAS_DATA_ROOT:-$HOME/Library/Application Support/Alas}"
+MODELS_SRC="$DATA_ROOT/models"
+CONFIG_SRC="$DATA_ROOT/config/alas.json"
 PY="${ALAS_PYTHON:-$ROOT/python-env/.venv/bin/python}"
 BRIDGE_PKG_DIR="$ROOT/bridge"
 
@@ -96,8 +97,8 @@ FINALIZED=0
 TOKEN=""
 UPSTREAM_SHA=""
 PATCHED_TREE_SHA=""
-LEGACY_PID_BEFORE=""
-LEGACY_CMD_BEFORE=""
+PROD_PID_BEFORE=""
+PROD_CMD_BEFORE=""
 
 # ---------------------------------------------------------------------------
 # Scratch setup (only our own subdirectories are wiped)
@@ -180,8 +181,8 @@ post_teardown_checks() {
   # (i) lsof of both ports AFTER teardown, appended to the same log as BEFORE.
   {
     echo "## after: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "## port $LEGACY_PORT (legacy, must be untouched)"
-    lsof_listen "$LEGACY_PORT"
+    echo "## port $PROD_PORT (production, must be untouched)"
+    lsof_listen "$PROD_PORT"
     echo "## port $PORT (gate scratch, must be free)"
     lsof_listen "$PORT"
   } >> "$LOG_DIR/ports.log"
@@ -209,24 +210,24 @@ post_teardown_checks() {
     fail "teardown-port-$PORT-free" "listener still on $PORT: $(lsof_listen "$PORT" | tail -1)"
   fi
 
-  # 3. legacy port untouched
-  local legacy_after_pid legacy_after_cmd
-  legacy_after_pid=$(port_pid "$LEGACY_PORT")
-  legacy_after_cmd=""
-  if [ -n "$legacy_after_pid" ]; then
-    legacy_after_cmd=$(ps -o command= -p "$legacy_after_pid" 2>/dev/null | sed 's/^ *//')
+  # 3. production port untouched
+  local prod_after_pid prod_after_cmd
+  prod_after_pid=$(port_pid "$PROD_PORT")
+  prod_after_cmd=""
+  if [ -n "$prod_after_pid" ]; then
+    prod_after_cmd=$(ps -o command= -p "$prod_after_pid" 2>/dev/null | sed 's/^ *//')
   fi
-  if [ -n "$LEGACY_PID_BEFORE" ]; then
-    if [ "$legacy_after_pid" = "$LEGACY_PID_BEFORE" ] && [ "$legacy_after_cmd" = "$LEGACY_CMD_BEFORE" ]; then
-      pass "teardown-legacy-$LEGACY_PORT-untouched" "listener pid $legacy_after_pid unchanged before/after (lsof before/after in logs/ports.log)"
+  if [ -n "$PROD_PID_BEFORE" ]; then
+    if [ "$prod_after_pid" = "$PROD_PID_BEFORE" ] && [ "$prod_after_cmd" = "$PROD_CMD_BEFORE" ]; then
+      pass "teardown-prod-$PROD_PORT-untouched" "listener pid $prod_after_pid unchanged before/after (lsof before/after in logs/ports.log)"
     else
-      fail "teardown-legacy-$LEGACY_PORT-untouched" "before pid='$LEGACY_PID_BEFORE' vs after pid='$legacy_after_pid' (gate never binds or signals $LEGACY_PORT)"
+      fail "teardown-prod-$PROD_PORT-untouched" "before pid='$PROD_PID_BEFORE' vs after pid='$prod_after_pid' (gate never binds or signals $PROD_PORT)"
     fi
   else
-    if [ -z "$legacy_after_pid" ]; then
-      pass "teardown-legacy-$LEGACY_PORT-untouched" "legacy listener absent before and after; port $LEGACY_PORT stayed free"
+    if [ -z "$prod_after_pid" ]; then
+      pass "teardown-prod-$PROD_PORT-untouched" "production listener absent before and after; port $PROD_PORT stayed free"
     else
-      pass "teardown-legacy-$LEGACY_PORT-untouched" "legacy listener absent before; now pid $legacy_after_pid (not started by gate)"
+      pass "teardown-prod-$PROD_PORT-untouched" "production listener absent before; now pid $prod_after_pid (not started by gate)"
     fi
   fi
 }
@@ -392,33 +393,33 @@ if [ -d "$BRIDGE_PKG_DIR/alas_bridge" ]; then
 else
   fail "prereqs-bridge" "missing bridge package: $BRIDGE_PKG_DIR/alas_bridge"
 fi
-if [ -d "$LEGACY_MODELS" ]; then
-  pass "prereqs-legacy-models" "read-only source present: $LEGACY_MODELS"
+if [ -d "$MODELS_SRC" ]; then
+  pass "prereqs-data-models" "read-only source present: $MODELS_SRC"
 else
-  fail "prereqs-legacy-models" "missing legacy OCR model dir: $LEGACY_MODELS"
+  fail "prereqs-data-models" "missing data-root OCR model dir: $MODELS_SRC"
 fi
-if [ -f "$LEGACY_CONFIG" ]; then
-  pass "prereqs-legacy-config" "read-only source present: $LEGACY_CONFIG"
+if [ -f "$CONFIG_SRC" ]; then
+  pass "prereqs-data-config" "read-only source present: $CONFIG_SRC"
 else
-  fail "prereqs-legacy-config" "missing legacy config: $LEGACY_CONFIG"
+  fail "prereqs-data-config" "missing data-root config: $CONFIG_SRC"
 fi
 
 # lsof BEFORE (logged to logs/ports.log, appended with after in teardown)
 {
-  echo "# gate run: $(date '+%Y-%m-%d %H:%M:%S') gate_dir=$GATE_DIR port=$PORT legacy_port=$LEGACY_PORT"
+  echo "# gate run: $(date '+%Y-%m-%d %H:%M:%S') gate_dir=$GATE_DIR port=$PORT prod_port=$PROD_PORT"
   echo "## before: $(date '+%Y-%m-%d %H:%M:%S')"
-  echo "## port $LEGACY_PORT (legacy, read-only, must stay untouched)"
-  lsof_listen "$LEGACY_PORT"
+  echo "## port $PROD_PORT (production, read-only, must stay untouched)"
+  lsof_listen "$PROD_PORT"
   echo "## port $PORT (gate scratch, must be free)"
   lsof_listen "$PORT"
 } > "$LOG_DIR/ports.log"
 
-LEGACY_PID_BEFORE=$(port_pid "$LEGACY_PORT")
-if [ -n "$LEGACY_PID_BEFORE" ]; then
-  LEGACY_CMD_BEFORE=$(ps -o command= -p "$LEGACY_PID_BEFORE" 2>/dev/null | sed 's/^ *//')
-  pass "legacy-$LEGACY_PORT-baseline" "listener pid $LEGACY_PID_BEFORE before gate: ${LEGACY_CMD_BEFORE:0:90}"
+PROD_PID_BEFORE=$(port_pid "$PROD_PORT")
+if [ -n "$PROD_PID_BEFORE" ]; then
+  PROD_CMD_BEFORE=$(ps -o command= -p "$PROD_PID_BEFORE" 2>/dev/null | sed 's/^ *//')
+  pass "prod-$PROD_PORT-baseline" "listener pid $PROD_PID_BEFORE before gate: ${PROD_CMD_BEFORE:0:90}"
 else
-  note "legacy listener on $LEGACY_PORT absent before gate (will only check it stays absent/unchanged)"
+  note "production listener on $PROD_PORT absent before gate (will only check it stays absent/unchanged)"
 fi
 
 if [ -z "$(port_pid "$PORT")" ]; then
@@ -574,11 +575,11 @@ else
   note "runtime projection: after 'import module.logger' os.getcwd()=$proj_cwd (expected $proj_expected); module/logger.py:165 chdir escapes through runtime/module symlink (see logs/projection_cwd.log; bridge runner.py:272-285 restores CWD for engine children)"
 fi
 
-# Copy ONNX models read-only from the legacy app (never write to legacy).
-if cp -R "$LEGACY_MODELS/." "$MODELS_DIR/" > "$LOG_DIR/models_copy.log" 2>&1; then
+# Copy ONNX models read-only from the installed data root (never write to the source).
+if cp -R "$MODELS_SRC/." "$MODELS_DIR/" > "$LOG_DIR/models_copy.log" 2>&1; then
   find "$MODELS_DIR" -type f -exec chmod a-w {} + 2>/dev/null || true
 else
-  fatal "models-present" "copy from legacy models failed (see logs/models_copy.log)"
+  fatal "models-present" "copy from data-root models failed (see logs/models_copy.log)"
 fi
 
 missing_models=""
@@ -618,18 +619,18 @@ else
   fail "models-sha256" "recorded $sha_lines sha256 lines for $model_files files"
 fi
 
-# Test instance config copied from the legacy app (read-only source).
-if cp "$LEGACY_CONFIG" "$CONFIG_DIR/alas.json" 2> "$LOG_DIR/config_copy.log" \
+# Test instance config copied from the installed data root (read-only source).
+if cp "$CONFIG_SRC" "$CONFIG_DIR/alas.json" 2> "$LOG_DIR/config_copy.log" \
    && jq -e 'type=="object" and length>0' "$CONFIG_DIR/alas.json" >/dev/null 2>&1; then
   sandbox_cfg_sha=$(shasum -a 256 "$CONFIG_DIR/alas.json" | awk '{print $1}')
-  legacy_cfg_sha=$(shasum -a 256 "$LEGACY_CONFIG" | awk '{print $1}')
-  if [ "$sandbox_cfg_sha" = "$legacy_cfg_sha" ]; then
+  src_cfg_sha=$(shasum -a 256 "$CONFIG_SRC" | awk '{print $1}')
+  if [ "$sandbox_cfg_sha" = "$src_cfg_sha" ]; then
     pass "config-copied" "config/alas.json copied (read-only source) sha256=$sandbox_cfg_sha bytes=$(stat -f '%z' "$CONFIG_DIR/alas.json")"
   else
-    fail "config-copied" "sandbox sha $sandbox_cfg_sha != legacy sha $legacy_cfg_sha"
+    fail "config-copied" "sandbox sha $sandbox_cfg_sha != source sha $src_cfg_sha"
   fi
 else
-  fail "config-copied" "cannot copy/validate legacy alas.json (see logs/config_copy.log)"
+  fail "config-copied" "cannot copy/validate data-root alas.json (see logs/config_copy.log)"
 fi
 
 # ===========================================================================
