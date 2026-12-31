@@ -17,7 +17,7 @@ Prebuilt packages are on [GitHub Releases](https://github.com/Acfufu/alas-launch
 - **Native UI**: SwiftUI + AppKit main window, dedicated settings window, and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden); `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active.
 - **Managed runtime**: the `.app` bundle is read-only. At first launch the app creates a `uv`-managed venv from `python-env/uv.lock`, clones `LmeSzinc/master`, applies the patch queue, and projects a `runtime/` directory of symlinks for ALAS. Updates run from inside the app.
 - **Patch series with seamless rollback**: all upstream changes converge into a patch series pinned to a base commit; each sync applies it with 3-way merge onto the unmodified upstream source and runs an import smoke test; a daily upstream canary detects drift; any failure seamlessly rolls back to the last-good bundle snapshot; each patch records its upstream adoption status (Forwarded / Applied-Upstream).
-- **Emulator fleet control**: scans AVDs, starts/stops them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds).
+- **Emulator fleet control**: scans AVDs, starts/stops them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds). An idle auto-restart switch (on by default) restarts headless AVDs after 6 hours of uptime when no task is running.
 - **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (8 tools); OCR backend selectable between CPU (default) and ANE/CoreML.
 - **Operations and diagnostics**: log terminal with day/size retention, multi-instance configuration, update and rollback status, and a diagnostics page.
 
@@ -102,6 +102,9 @@ The app clones the `LmeSzinc/AzurLaneAutoScript` upstream repository and install
 ### What if a sync or patch fails?
 A failed upstream sync or patch apply rolls back atomically to `last_good_sha` and the patch snapshot; see the [Rollback manual](#rollback-manual).
 
+### How much power does headless mode save over windowed?
+Measured (2026-12-29, M5 Air, AC power, game main screen, 300 samples per mode, phase medians): headless mode saves about 0.6–1.1 W of whole-system power (4–8% of a 14–15 W total, mostly from the GPU presentation pipeline) and screenshot throughput is about 7% higher. Single run, no repeat-run variance — treat the numbers as order-of-magnitude only.
+
 ## Development and tests
 
 ```bash
@@ -129,7 +132,7 @@ CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pyte
 
 ### Patch terminology
 
-Every part of this mechanism has an established industry name; this repo's primary term is "patch series", "patch queue" in the UI and older copy is a synonym, and `patch_bundle` in code state refers to a snapshot of the applied patch bundle.
+Every part of this mechanism has an established industry name; this repo's primary term is "patch series", "patch queue" in older copy is a synonym, and `patch_bundle` in code state refers to a snapshot of the applied patch bundle.
 
 | Industry term | In this repo | Notes |
 | --- | --- | --- |
