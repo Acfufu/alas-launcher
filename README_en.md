@@ -6,11 +6,11 @@
 
 ![ALAS Launcher overview window: task lanes, engine status and emulator controls (native SwiftUI)](assets/readme/swift-overview-en.webp)
 
-For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the old Tauri/WebView shell and automates the whole chain — prepare the Python environment → sync upstream with a minimal patch queue → start the local bridge → native controls — with a menu-bar popover and emulator fleet management. This repository is the macOS-native rewrite (GPLv3 derivative) of the cross-platform launcher [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher): all upstream changes live in `patches/` with atomic rollback on a failed sync. macOS 26+ only (verified on Apple Silicon / macOS 27.3); no prebuilt package — build locally with Xcode and uv.
+For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the old Tauri/WebView shell and automates the whole chain — prepare the Python environment → sync upstream with a minimal patch queue → start the local bridge → native controls — with a menu-bar popover and emulator fleet management. This repository is the macOS-native rewrite (GPLv3 derivative) of the cross-platform launcher [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher): all upstream changes live in `patches/` with atomic rollback on a failed sync. macOS 26+ only (verified on Apple Silicon / macOS 27.3); prebuilt packages (ad-hoc signed, not notarized, arm64 only) are on [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases), or build locally with Xcode and uv.
 
 <p align="center"><img src="assets/readme/swift-tray-en.webp" width="56%" alt="Menu-bar popover: ALAS scheduler status, task list and start/stop toggle"></p>
 
-`scripts/build_install_mac.sh --release` builds and installs `/Applications/Alas.app` (see [Quick start](#quick-start)).
+Prebuilt packages are on [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases); to build locally, run `scripts/build_install_mac.sh --release` to install `/Applications/Alas.app` (see [Quick start](#quick-start)).
 
 ## Features
 
@@ -23,10 +23,14 @@ For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the 
 
 ## Quick start
 
+**Download a prebuilt package**
+
+Download `Alas-<version>.zip` (Apple Silicon / arm64) from [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases), unzip it, and move `Alas.app` into `/Applications`. The package is ad-hoc signed and not notarized by Apple: on first launch open System Settings → Privacy & Security → Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/Alas.app`. Running the prebuilt package still requires [uv](https://docs.astral.sh/uv/) and git (Xcode Command Line Tools) on your Mac.
+
 **Requirements**
 
 - macOS 26 or later (verified on Apple Silicon / macOS 27.3 only)
-- Xcode and command line tools (Swift 6 toolchain), [xcodegen](https://github.com/yonaskolb/XcodeGen), [uv](https://docs.astral.sh/uv/), git
+- Local build: Xcode and command line tools (Swift 6 toolchain), [xcodegen](https://github.com/yonaskolb/XcodeGen), [uv](https://docs.astral.sh/uv/), git
 - Optional: Android SDK (`emulator` and `adb`; defaults to `~/Library/Android/sdk`, override with `ANDROID_HOME` / `ANDROID_SDK_ROOT`)
 
 **Build and install**
@@ -38,7 +42,7 @@ scripts/build_install_mac.sh --dev       # dev profile: AlasDev.app (moe.taiho.a
 
 The script generates `Alas.xcodeproj` with `xcodegen`, builds with `xcodebuild`, auto-selects an `Apple Development` identity from the keychain to sign and verify, and installs into `/Applications`. Pass `--identity NAME` or set `SIGN_IDENTITY` to choose an identity; `--no-install` stops after signing. It never touches `/Applications/AzurLaneAutoScript.app`.
 
-The first launch downloads the upstream repository and installs Python dependencies, which can take a few minutes; once ready, the bridge listens on `127.0.0.1:22267` and the UI shows the engine status. No prebuilt release is published; build locally.
+The first launch downloads the upstream repository and installs Python dependencies, which can take a few minutes; once ready, the bridge listens on `127.0.0.1:22267` and the UI shows the engine status.
 
 **Migrating from the legacy app**
 
@@ -73,7 +77,7 @@ python-env/               pyproject.toml + uv.lock (no venv committed)
 Support/                  entitlements, copy_resources.sh, xcodegen-generated Info.plist config
 scripts/                  build_install_mac.sh, migrate_from_legacy.sh,
                           verify_patches.sh, check_patch_adoption.sh, phase0_gate.sh
-.github/workflows/        ci.yml (Swift + bridge + docs), upstream-canary.yml
+.github/workflows/        ci.yml (Swift + bridge + docs), upstream-canary.yml, release.yml
 ```
 
 The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, etc.) and the legacy CI job were removed on 2026-12-30 when the observation window closed early; history remains only in the local backup outside the repository.
@@ -96,7 +100,7 @@ The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, et
 Official ALAS (LmeSzinc/AzurLaneAutoScript) asks you to set up the Python environment yourself; upstream [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) is a Tauri 2-based cross-platform shell (Windows / macOS / Linux). This repository is a native Swift rewrite for macOS 26: SwiftUI + AppKit UI, a managed `uv` venv, a minimal patch queue (`patches/`) with atomic rollback, a menu-bar popover and emulator fleet management — Windows / Linux are no longer supported (see [Limitations and troubleshooting](#limitations-and-troubleshooting)).
 
 ### Are Intel Macs or older macOS versions supported?
-macOS 26 or later only, currently verified only on Apple Silicon / macOS 27.3; no prebuilt package — build locally with Xcode and uv. On older systems use upstream swordfeng/alas-launcher or official ALAS.
+macOS 26 or later only, currently verified only on Apple Silicon / macOS 27.3; [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases) ships an arm64 prebuilt package, and you can also build locally with Xcode and uv. On older systems use upstream swordfeng/alas-launcher or official ALAS.
 
 ### Do I need Docker?
 No. The first launch creates a venv in the user data directory with `uv` and installs locked dependencies from `python-env/uv.lock`; Docker and a system Python are not required.
@@ -125,7 +129,7 @@ scripts/check_patch_adoption.sh <upstream-checkout-dir>  # reverse-apply probe: 
 bash scripts/phase0_gate.sh               # full Phase 0 gate (clone upstream + patches + smoke + bridge tests)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again.
+CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again. Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`: it verifies the tag against the in-repo version sources, builds the Release app with ad-hoc signing, and publishes a GitHub Release with `Alas-<version>.zip` and its `.sha256`; release notes come from `.github/release-notes/<tag>.md` when present, otherwise GitHub generates them.
 
 ## Patch maintenance
 
@@ -176,13 +180,13 @@ This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to
 
 ### 3. App binary or data recovery
 
-- **Binary rollback**: check out the last known-good commit (or historical tag) and re-run `scripts/build_install_mac.sh --release` to overwrite `/Applications/Alas.app`; alternatively use section 1 to return to the legacy app immediately.
+- **Binary rollback**: download the previous version's `Alas.app` from an older GitHub Release, or check out the historical tag and re-run `scripts/build_install_mac.sh --release` to overwrite `/Applications/Alas.app`; alternatively use section 1 to return to the legacy app immediately.
 - **Config and state backups**: back up `~/Library/Application Support/Alas/config/` and `state/settings.json` before manual edits. `state/runtime.json` is rewritten when the engine starts.
 - **Full runtime rebuild**: quit the app, rename `~/Library/Application Support/Alas/` (keep a copy of `config/`) and `~/Library/Logs/Alas/` to a backup location, then relaunch. The app re-clones upstream, builds the venv, and writes default state; delete the old backup once verified.
 
 ## Limitations and troubleshooting
 
-- macOS 26+ only; no Windows / Linux support, and no prebuilt release or automatic app-binary updates (upstream content updates automatically).
+- macOS 26+ only (the prebuilt package is Apple Silicon / arm64 only); no Windows / Linux support, and no automatic app-binary updates (upstream content updates automatically).
 - System permissions such as notification authorization live in TCC; rebuilding or re-signing the same bundle ID does not reset them. Re-enable a denied permission in System Settings.
 - The menu-bar icon stays active after the main window is closed; use the menu-bar menu to quit completely.
 - The emulator tier defaults to `manual`; `selfheal` auto-revives crashed emulators and halts for manual start if they crash repeatedly within 300 seconds. Starting emulators is blocked while `MaaEnd.app` is running.

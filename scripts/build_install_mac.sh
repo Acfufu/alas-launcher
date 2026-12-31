@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build, sign and (optionally) install Alas / AlasDev on macOS.
 #
-# Usage: scripts/build_install_mac.sh [--dev|--release] [--no-install] [--identity <name>]
+# Usage: scripts/build_install_mac.sh [--dev|--release] [--no-install] [--identity <name>] [--adhoc]
 #
 #   --dev            Build the AlasDev scheme (Debug, moe.taiho.alas.dev) [default]
 #   --release        Build the Alas scheme (Release, moe.taiho.alas)
@@ -9,6 +9,8 @@
 #   --identity NAME  Codesigning identity (default: auto-detect local
 #                    "Apple Development" identity via security find-identity;
 #                    the SIGN_IDENTITY environment variable is also honored)
+#   --adhoc          Ad-hoc sign (identity "-") without a keychain certificate;
+#                    used by the tag-driven release workflow on CI runners
 #
 # Safety: never touches /Applications/AzurLaneAutoScript.app (the live legacy
 # app) and refuses to overwrite an installed bundle with a different bundle ID.
@@ -22,16 +24,19 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MODE="dev"
 INSTALL=1
 IDENTITY="${SIGN_IDENTITY:-}"
+ADHOC=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/build_install_mac.sh [--dev|--release] [--no-install] [--identity <name>]
+Usage: scripts/build_install_mac.sh [--dev|--release] [--no-install] [--identity <name>] [--adhoc]
 
   --dev            Build AlasDev (Debug, moe.taiho.alas.dev) [default]
   --release        Build Alas (Release, moe.taiho.alas)
   --no-install     Sign and verify only; do not install into /Applications
   --identity NAME  Signing identity (or set SIGN_IDENTITY). Default: auto-detected
                    local "Apple Development" identity.
+  --adhoc          Ad-hoc sign (identity "-") with no keychain certificate;
+                   for CI release builds
   -h, --help       Show this help
 EOF
 }
@@ -62,6 +67,10 @@ while [[ $# -gt 0 ]]; do
       IDENTITY="${1#*=}"
       shift
       ;;
+    --adhoc)
+      ADHOC=1
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -73,6 +82,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ "$ADHOC" -eq 1 && -n "$IDENTITY" ]]; then
+  echo "error: --adhoc cannot be combined with --identity / SIGN_IDENTITY" >&2
+  exit 2
+fi
 
 if [[ "$MODE" == "dev" ]]; then
   SCHEME="AlasDev"
@@ -137,15 +151,20 @@ for required in \
 done
 
 echo "==> [3/5] Signing"
-if [[ -z "$IDENTITY" ]]; then
-  IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-    | sed -n 's/^[[:space:]]*[0-9][0-9]*) [0-9A-Fa-f]\{40\} "\(Apple Development:.*\)"$/\1/p' \
-    | head -n 1 || true)"
-fi
-if [[ -z "$IDENTITY" ]]; then
-  echo "error: no Apple Development codesigning identity found." >&2
-  echo "       Install a development certificate in the login keychain, or pass --identity <name> / SIGN_IDENTITY." >&2
-  exit 1
+if [[ "$ADHOC" -eq 1 ]]; then
+  IDENTITY="-"
+else
+  if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+      | sed -n 's/^[[:space:]]*[0-9][0-9]*) [0-9A-Fa-f]\{40\} "\(Apple Development:.*\)"$/\1/p' \
+      | head -n 1 || true)"
+  fi
+  if [[ -z "$IDENTITY" ]]; then
+    echo "error: no Apple Development codesigning identity found." >&2
+    echo "       Install a development certificate in the login keychain, or pass --identity <name> / SIGN_IDENTITY." >&2
+    echo "       For a certificate-free ad-hoc build pass --adhoc." >&2
+    exit 1
+  fi
 fi
 echo "    identity: $IDENTITY"
 

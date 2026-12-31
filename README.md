@@ -6,11 +6,11 @@
 
 ![ALAS Launcher 概览主窗口：任务泳道、引擎状态与模拟器控制（SwiftUI 原生界面）](assets/readme/swift-overview-zh.webp)
 
-给在 macOS 26 上运行 ALAS 的人：原生 SwiftUI + AppKit 界面替代旧 Tauri/WebView 壳，自动完成「准备 Python 环境 → 同步上游并应用最小补丁 → 启动本地桥接 → 原生控制」整条链路，并提供菜单栏浮窗与模拟器舰队管理。本仓库是上游多平台启动器 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 的 macOS 原生重写（GPLv3 衍生）：所有上游改动收敛在 `patches/`（最小补丁队列），同步失败可原子回滚。当前仅支持 macOS 26+（已在 Apple Silicon / macOS 27.3 验证），不提供预编译包，需 Xcode 与 uv 本机构建。
+给在 macOS 26 上运行 ALAS 的人：原生 SwiftUI + AppKit 界面替代旧 Tauri/WebView 壳，自动完成「准备 Python 环境 → 同步上游并应用最小补丁 → 启动本地桥接 → 原生控制」整条链路，并提供菜单栏浮窗与模拟器舰队管理。本仓库是上游多平台启动器 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 的 macOS 原生重写（GPLv3 衍生）：所有上游改动收敛在 `patches/`（最小补丁队列），同步失败可原子回滚。当前仅支持 macOS 26+（已在 Apple Silicon / macOS 27.3 验证）；预编译包见 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases)（ad-hoc 签名、未公证，仅 arm64），也可用 Xcode 与 uv 本机构建。
 
 <p align="center"><img src="assets/readme/swift-tray-zh.webp" width="56%" alt="菜单栏浮窗：ALAS 调度器状态、任务列表与启停开关"></p>
 
-`scripts/build_install_mac.sh --release` 构建并安装 `/Applications/Alas.app`（详见[快速开始](#快速开始)）。
+预编译包见 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases)；本机构建运行 `scripts/build_install_mac.sh --release` 安装 `/Applications/Alas.app`（详见[快速开始](#快速开始)）。
 
 ## 特性
 
@@ -23,10 +23,14 @@
 
 ## 快速开始
 
+**下载预编译包**
+
+从 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases) 下载 `Alas-<版本>.zip`（Apple Silicon / arm64），解压后把 `Alas.app` 移入 `/Applications`。发布包为 ad-hoc 签名、未经 Apple 公证：首次打开需到「系统设置 → 隐私与安全性 → 仍要打开」，或执行 `xattr -dr com.apple.quarantine /Applications/Alas.app`。预编译包运行需要本机有 [uv](https://docs.astral.sh/uv/) 与 git（Xcode Command Line Tools）。
+
 **环境要求**
 
 - macOS 26 及以上（仅在 Apple Silicon / macOS 27.3 上验证）
-- Xcode 与命令行工具（含 Swift 6 工具链）、[xcodegen](https://github.com/yonaskolb/XcodeGen)、[uv](https://docs.astral.sh/uv/)、git
+- 本机构建：Xcode 与命令行工具（含 Swift 6 工具链）、[xcodegen](https://github.com/yonaskolb/XcodeGen)、[uv](https://docs.astral.sh/uv/)、git
 - 可选：Android SDK（`emulator` 与 `adb`，默认查找 `~/Library/Android/sdk`，可用 `ANDROID_HOME` / `ANDROID_SDK_ROOT` 覆盖）
 
 **构建并安装**
@@ -38,7 +42,7 @@ scripts/build_install_mac.sh --dev       # 开发档：AlasDev.app（moe.taiho.a
 
 脚本会用 `xcodegen` 生成 `Alas.xcodeproj`，以 `xcodebuild` 构建，自动选择钥匙串中的 `Apple Development` 证书签名并校验，再安装到 `/Applications`。可用 `--identity NAME` 或环境变量 `SIGN_IDENTITY` 指定签名身份，`--no-install` 只构建签名不安装。脚本不会触碰 `/Applications/AzurLaneAutoScript.app`。
 
-首次启动需要下载上游仓库并安装 Python 依赖，可能耗时数分钟；完成后本地桥接监听 `127.0.0.1:22267`，界面显示引擎状态。当前不提供预编译发布包，需要本机构建。
+首次启动需要下载上游仓库并安装 Python 依赖，可能耗时数分钟；完成后本地桥接监听 `127.0.0.1:22267`，界面显示引擎状态。
 
 **从旧版迁移**
 
@@ -72,7 +76,7 @@ python-env/               pyproject.toml + uv.lock（不提交 venv）
 Support/                  entitlements、copy_resources.sh、xcodegen 生成的 Info.plist 配置
 scripts/                  build_install_mac.sh、migrate_from_legacy.sh、
                           verify_patches.sh、check_patch_adoption.sh、phase0_gate.sh
-.github/workflows/        ci.yml（Swift + bridge + docs）、upstream-canary.yml
+.github/workflows/        ci.yml（Swift + bridge + docs）、upstream-canary.yml、release.yml
 ```
 
 旧 Tauri 壳目录（`src/`、`ui/`、`assets/patches/`、`Cargo.toml` 等）与旧 CI 任务已于 2026-12-30 观察期提前结束时移除；历史仅存于仓库外的本地备份。
@@ -95,7 +99,7 @@ scripts/                  build_install_mac.sh、migrate_from_legacy.sh、
 官方 ALAS（LmeSzinc/AzurLaneAutoScript）需要自己准备 Python 环境；上游 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 是基于 Tauri 2 的跨平台壳（Windows / macOS / Linux）。本仓库是面向 macOS 26 的原生 Swift 重写：SwiftUI + AppKit 界面、受管 `uv` venv、最小补丁队列（`patches/`）+ 原子回滚、菜单栏浮窗与模拟器舰队管理，不再支持 Windows / Linux（见[限制与故障排查](#限制与故障排查)）。
 
 ### 支持 Intel Mac 或较旧的 macOS 吗？
-仅支持 macOS 26 及以上，目前只在 Apple Silicon / macOS 27.3 上验证；不提供预编译包，需要用 Xcode 与 uv 本机构建。旧系统请用上游 swordfeng/alas-launcher 或官方 ALAS。
+仅支持 macOS 26 及以上，目前只在 Apple Silicon / macOS 27.3 上验证；[GitHub Releases](https://github.com/Acfufu/alas-launcher/releases) 提供 arm64 预编译包，也可用 Xcode 与 uv 本机构建。旧系统请用上游 swordfeng/alas-launcher 或官方 ALAS。
 
 ### 需要 Docker 吗？
 不需要。首次启动用 `uv` 在用户数据目录创建 venv，并按 `python-env/uv.lock` 安装锁定依赖，不依赖 Docker 或系统 Python。
@@ -124,7 +128,7 @@ scripts/check_patch_adoption.sh <上游检出目录>  # 反向试应用：探测
 bash scripts/phase0_gate.sh               # Phase 0 全量门禁（克隆上游 + 补丁 + 冒烟 + bridge 测试）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`（ruff / pyright / pytest / manifest 校验）、`swift-macos`（`swift test` + `xcodegen`/`xcodebuild`）与 `docs`（`scripts/check_readmes.py` + cspell 校验双语 README 与 `AGENTS.md`）。`.github/workflows/upstream-canary.yml` 每日 03:00 UTC 用最新上游验证补丁与关键导入，失败时维护单条 `upstream-canary` Issue，恢复后自动关闭。
+CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`（ruff / pyright / pytest / manifest 校验）、`swift-macos`（`swift test` + `xcodegen`/`xcodebuild`）与 `docs`（`scripts/check_readmes.py` + cspell 校验双语 README 与 `AGENTS.md`）。`.github/workflows/upstream-canary.yml` 每日 03:00 UTC 用最新上游验证补丁与关键导入，失败时维护单条 `upstream-canary` Issue，恢复后自动关闭。推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`：校验标签与仓库内版本号一致后以 ad-hoc 签名构建 Release 应用并发布 GitHub Release（`Alas-<版本>.zip` + `.sha256`）；发布说明取自 `.github/release-notes/<标签>.md`，缺省由 GitHub 自动生成。
 
 ## 补丁维护
 
@@ -175,13 +179,13 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 
 ### 3. 应用本体或数据恢复
 
-- **应用本体回滚**：检出上一个可用提交（或历史 tag），重新执行 `scripts/build_install_mac.sh --release` 覆盖安装 `/Applications/Alas.app`；在此之前可随时按第 1 节退回旧版。
+- **应用本体回滚**：从历史 GitHub Release 下载上一版本的 `Alas.app`，或检出历史 tag 重新执行 `scripts/build_install_mac.sh --release` 覆盖安装 `/Applications/Alas.app`；在此之前可随时按第 1 节退回旧版。
 - **配置与状态备份**：手动改动前备份 `~/Library/Application Support/Alas/config/` 与 `state/settings.json`。`state/runtime.json` 在引擎启动时自动重写。
 - **彻底重建运行环境**：退出应用后，把 `~/Library/Application Support/Alas/`（保留 `config/` 备份）与 `~/Library/Logs/Alas/` 重命名到备份位置，重新启动应用即可重新克隆上游、构建 venv 并写入默认状态；确认无误后再删除旧备份。
 
 ## 限制与故障排查
 
-- 仅面向 macOS 26+，当前无 Windows / Linux 支持，也不提供预编译发布包或应用二进制自动更新（上游内容会自动更新）。
+- 仅面向 macOS 26+（预编译包仅支持 Apple Silicon / arm64），当前无 Windows / Linux 支持，也不提供应用二进制自动更新（上游内容会自动更新）。
 - 通知权限等系统授权保存在 TCC 中，重构建/重签同一 bundle ID 不会重置；被拒绝后需到系统设置手动重新允许。
 - 菜单栏图标在关闭主窗口后保持运行；如需彻底退出请使用菜单栏菜单。
 - 模拟器控制默认档位为 `manual`；`selfheal` 档位会对崩溃的模拟器自动重启，并在 300 秒内连续崩溃时熔断等待手动启动。`MaaEnd.app` 运行时阻止启动模拟器。

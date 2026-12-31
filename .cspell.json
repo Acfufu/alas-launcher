@@ -20,6 +20,7 @@
     "taiho",
     "venv",
     "vendoring",
+    "xattr",
     "xcodeproj",
     "xcodegen",
     "xcstrings"

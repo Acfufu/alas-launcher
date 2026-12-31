@@ -111,7 +111,9 @@
         "scripts/verify_patches.sh"
       ],
       "powershellScripts": [],
-      "pythonRoots": []
+      "pythonRoots": [
+        "scripts"
+      ]
     },
     "suites": []
   },
