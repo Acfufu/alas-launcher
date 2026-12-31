@@ -3,8 +3,9 @@ name: Release
 # Tag-driven release: pushing vX.Y.Z verifies that every in-repo version source
 # (project.yml, bridge, MCP server) matches the tag, builds the Release app with
 # ad-hoc signing (hosted runners carry no signing certificate), packages
-# Alas-<version>.zip plus its SHA-256, and publishes a GitHub Release with both
-# assets. Release notes come from .github/release-notes/<tag>.md when present,
+# Alas-<version>.zip plus its SHA-256 and the matching Alas-<version>.dSYM.zip
+# for crash symbolication, and publishes a GitHub Release with the assets.
+# Release notes come from .github/release-notes/<tag>.md when present,
 # otherwise GitHub generates them from commits.
 on:
   push:
@@ -59,6 +60,15 @@ jobs:
           ditto -c -k --keepParent "$APP" "$ZIP"
           shasum -a 256 "$ZIP" > "${ZIP}.sha256"
           cat "${ZIP}.sha256"
+          DSYM="build/dSYM/Alas-${VERSION}/Alas.app.dSYM"
+          if [[ ! -d "$DSYM" ]]; then
+            echo "error: dSYM not found at $DSYM" >&2
+            exit 1
+          fi
+          DSYM_ZIP="Alas-${VERSION}.dSYM.zip"
+          ditto -c -k --keepParent "$DSYM" "$DSYM_ZIP"
+          shasum -a 256 "$DSYM_ZIP" > "${DSYM_ZIP}.sha256"
+          cat "${DSYM_ZIP}.sha256"
 
       - name: Publish GitHub Release
         env:
@@ -67,11 +77,12 @@ jobs:
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           ZIP="Alas-${VERSION}.zip"
+          DSYM_ZIP="Alas-${VERSION}.dSYM.zip"
           NOTES_FILE=".github/release-notes/${GITHUB_REF_NAME}.md"
           if [[ -f "$NOTES_FILE" ]]; then
-            gh release create "$GITHUB_REF_NAME" "$ZIP" "${ZIP}.sha256" \
+            gh release create "$GITHUB_REF_NAME" "$ZIP" "${ZIP}.sha256" "$DSYM_ZIP" "${DSYM_ZIP}.sha256" \
               --verify-tag --title "Alas ${GITHUB_REF_NAME}" --notes-file "$NOTES_FILE"
           else
-            gh release create "$GITHUB_REF_NAME" "$ZIP" "${ZIP}.sha256" \
+            gh release create "$GITHUB_REF_NAME" "$ZIP" "${ZIP}.sha256" "$DSYM_ZIP" "${DSYM_ZIP}.sha256" \
               --verify-tag --title "Alas ${GITHUB_REF_NAME}" --generate-notes
           fi

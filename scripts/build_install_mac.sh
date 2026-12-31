@@ -150,6 +150,19 @@ for required in \
   fi
 done
 
+DSYM_SRC="$DERIVED_DATA/Build/Products/$CONFIGURATION/$APP_NAME.dSYM"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null || echo unknown)"
+DSYM_DIR="$REPO_ROOT/build/dSYM/${APP_NAME%.app}-$VERSION"
+if [[ -d "$DSYM_SRC" ]]; then
+  mkdir -p "$DSYM_DIR"
+  rm -rf "$DSYM_DIR/$APP_NAME.dSYM"
+  cp -R "$DSYM_SRC" "$DSYM_DIR/"
+  echo "    dSYM: $DSYM_DIR/$APP_NAME.dSYM"
+elif [[ "$CONFIGURATION" == "Release" ]]; then
+  echo "error: Release build did not produce $DSYM_SRC" >&2
+  exit 1
+fi
+
 echo "==> [3/5] Signing"
 if [[ "$ADHOC" -eq 1 ]]; then
   IDENTITY="-"

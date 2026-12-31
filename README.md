@@ -116,7 +116,7 @@ scripts/check_patch_adoption.sh <上游检出目录>  # 反向试应用：探测
 bash scripts/phase0_gate.sh               # Phase 0 全量门禁（克隆上游 + 补丁 + 冒烟 + bridge 测试）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`（ruff / pyright / pytest / manifest 校验）、`swift-macos`（`swift test` + `xcodegen`/`xcodebuild`）与 `docs`（`scripts/check_readmes.py` + cspell 校验双语 README 与 `AGENTS.md`）。`.github/workflows/upstream-canary.yml` 每日 03:00 UTC 用最新上游验证补丁与关键导入，失败时维护单条 `upstream-canary` Issue，恢复后自动关闭。推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`：校验标签与仓库内版本号一致后以 ad-hoc 签名构建 Release 应用并发布 GitHub Release（`Alas-<版本>.zip` + `.sha256`）；发布说明取自 `.github/release-notes/<标签>.md`，缺省由 GitHub 自动生成。
+CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`（ruff / pyright / pytest / manifest 校验）、`swift-macos`（`swift test` + `xcodegen`/`xcodebuild`）与 `docs`（`scripts/check_readmes.py` + cspell 校验双语 README 与 `AGENTS.md`）。`.github/workflows/upstream-canary.yml` 每日 03:00 UTC 用最新上游验证补丁与关键导入，失败时维护单条 `upstream-canary` Issue，恢复后自动关闭。推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`：校验标签与仓库内版本号一致后以 ad-hoc 签名构建 Release 应用并发布 GitHub Release（`Alas-<版本>.zip` + `.sha256`，以及用于崩溃符号化的 `Alas-<版本>.dSYM.zip` + `.sha256`）；发布说明取自 `.github/release-notes/<标签>.md`，缺省由 GitHub 自动生成。
 
 ## 补丁维护
 
@@ -175,6 +175,10 @@ CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`�
 - 壳自身排障：日志终端可在 `ALAS | 壳` 之间切换，壳日志写入 `~/Library/Logs/Alas/shell.log`（5 MB × 3 轮转）；在「设置 → MCP 与诊断」可调整日志级别（DEBUG/INFO/WARNING/ERROR）、定位壳日志文件并查看最近一次失败快照（`state/last_failure.json`，含 `bridge.log` 末尾 2 KB）。一键**导出诊断包（zip）**：版本/profile/路径摘要、`shell.log`、`bridge.log` 尾部、最近失败快照、同步状态、补丁清单、错误目录索引与崩溃报告索引；token 等凭据统一脱敏，家目录改写为 `~`。诊断页同时可直接打开崩溃报告目录（`~/Library/Logs/DiagnosticReports`）。
 - 模拟器列表为空：确认 `~/.android/avd/*.ini` 存在（或设置 `ANDROID_AVD_HOME`）且 Android SDK 路径正确，然后点击模拟器页的重新扫描按钮。
 - 端口冲突：在「设置 → General」修改端口（下次引擎启动生效），或退出占用 `22267` 的其他实例。
+
+### 崩溃报告符号化
+
+Release 构建会产出 dSYM，本地路径在 `build/dSYM/Alas-<版本>/Alas.app.dSYM`；每个 GitHub Release 也附带 `Alas-<版本>.dSYM.zip`。拿到崩溃报告后，先用 `dwarfdump --uuid /Applications/Alas.app/Contents/MacOS/Alas` 查出二进制的 UUID，解压 dSYM 并用 `dwarfdump --uuid Alas.app.dSYM` 确认 UUID 一致，再用 `atos -o Alas.app.dSYM/Contents/Resources/DWARF/Alas -arch arm64 -l <加载地址>` 把报告中的地址还原成函数名与行号。
 
 ## 许可
 

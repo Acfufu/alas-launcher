@@ -117,7 +117,7 @@ scripts/check_patch_adoption.sh <upstream-checkout-dir>  # reverse-apply probe: 
 bash scripts/phase0_gate.sh               # full Phase 0 gate (clone upstream + patches + smoke + bridge tests)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again. Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`: it verifies the tag against the in-repo version sources, builds the Release app with ad-hoc signing, and publishes a GitHub Release with `Alas-<version>.zip` and its `.sha256`; release notes come from `.github/release-notes/<tag>.md` when present, otherwise GitHub generates them.
+CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again. Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`: it verifies the tag against the in-repo version sources, builds the Release app with ad-hoc signing, and publishes a GitHub Release with `Alas-<version>.zip` and its `.sha256`, plus `Alas-<version>.dSYM.zip` and its `.sha256` for crash symbolication; release notes come from `.github/release-notes/<tag>.md` when present, otherwise GitHub generates them.
 
 ## Patch maintenance
 
@@ -176,6 +176,10 @@ This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to
 - Shell self-diagnostics: switch the log terminal between `ALAS | Shell`; shell logs go to `~/Library/Logs/Alas/shell.log` (5 MB × 3 rotation). In Settings → MCP & Diagnostics you can change the log level (DEBUG/INFO/WARNING/ERROR), reveal the shell log file, and inspect the latest failure snapshot (`state/last_failure.json`, including the last 2 KB of `bridge.log`). One click **exports a diagnostic bundle (zip)**: app/profile/paths summary, `shell.log`, a `bridge.log` tail, the last-failure snapshot, sync state, patch manifest, an error-capture index and a crash-report index; tokens and secrets are redacted and home paths rewritten to `~`. The Diagnostics page also reveals the crash report folder (`~/Library/Logs/DiagnosticReports`).
 - No AVDs listed: confirm `~/.android/avd/*.ini` exists (or set `ANDROID_AVD_HOME`) and the Android SDK path is correct, then rescan from the Emulators page.
 - Port conflict: change the port in Settings → General (applies on next engine start), or quit whatever else occupies `22267`.
+
+### Crash report symbolication
+
+Release builds produce a dSYM at `build/dSYM/Alas-<version>/Alas.app.dSYM` locally, and every GitHub Release also ships `Alas-<version>.dSYM.zip`. For a crash report, read the binary UUID with `dwarfdump --uuid /Applications/Alas.app/Contents/MacOS/Alas`, unzip the dSYM and confirm the UUID matches `dwarfdump --uuid Alas.app.dSYM`, then resolve addresses with `atos -o Alas.app.dSYM/Contents/Resources/DWARF/Alas -arch arm64 -l <load-address>`.
 
 ## License
 
