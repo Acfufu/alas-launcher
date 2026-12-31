@@ -199,7 +199,7 @@ struct UpdatesView: View {
                         .textSelection(.enabled)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(manifest.patches.enumerated()), id: \.offset) { index, entry in
+                    ForEach(Array(manifest.patches.enumerated()), id: \.element.file) { index, entry in
                         HStack(alignment: .top, spacing: 10) {
                             Text(verbatim: "\(index + 1)")
                                 .font(.caption.monospacedDigit().weight(.semibold))

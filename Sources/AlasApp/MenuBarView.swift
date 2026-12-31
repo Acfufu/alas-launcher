@@ -206,7 +206,7 @@ struct MenuBarView: View {
                     Text("Queued (\(pending.count))")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    ForEach(Array(pending.prefix(4).enumerated()), id: \.offset) { _, task in
+                    ForEach(pending.prefix(4), id: \.command) { task in
                         HStack(spacing: 5) {
                             Circle().fill(Color.blue).frame(width: 5, height: 5)
                             Text(model.localizedTaskName(task.command))

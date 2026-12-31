@@ -544,22 +544,38 @@ private struct TaskLane: View {
     let tint: Color
     let displayName: (String) -> String
 
-    @State private var rowMinY: [Int: CGFloat] = [:]
+    @State private var rowMinY: [String: CGFloat] = [:]
     @State private var scroll = TaskLaneScrollMetrics()
 
     private static let contentSpace = "task-lane-content"
     private static let bottomAnchor = "task-lane-bottom"
 
+    private struct Row: Identifiable {
+        let id: String
+        let task: SchedulerTask
+    }
+
+    private static func makeRows(_ tasks: [SchedulerTask]) -> [Row] {
+        var seen: [String: Int] = [:]
+        return tasks.map { task in
+            let occurrence = seen[task.command, default: 0]
+            seen[task.command] = occurrence + 1
+            let id = occurrence == 0 ? task.command : "\(task.command)#\(occurrence)"
+            return Row(id: id, task: task)
+        }
+    }
+
     var body: some View {
+        let rows = Self.makeRows(tasks)
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 10) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(tasks.enumerated()), id: \.offset) { index, task in
-                            taskRow(task, tint: tint, displayName: displayName)
+                        ForEach(rows) { row in
+                            taskRow(row.task, tint: tint, displayName: displayName)
                                 .onGeometryChange(for: CGFloat.self) { geometry in
                                     geometry.frame(in: .named(Self.contentSpace)).minY
-                                } action: { rowMinY[index] = $0 }
+                                } action: { rowMinY[row.id] = $0 }
                         }
                         Color.clear
                             .frame(height: 1)
@@ -580,8 +596,9 @@ private struct TaskLane: View {
                 moreButton(proxy)
             }
         }
-        .onChange(of: tasks) { _, _ in
-            rowMinY = [:]
+        .onChange(of: tasks) { _, newTasks in
+            let ids = Set(Self.makeRows(newTasks).map(\.id))
+            rowMinY = rowMinY.filter { ids.contains($0.key) }
         }
     }
 
