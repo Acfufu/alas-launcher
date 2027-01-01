@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -108,6 +109,37 @@ def test_snapshot_config():
     # Items that are plain strings still serialise via getattr default.
     plain = runner._snapshot_config(SimpleNamespace(pending_task=["Daily"], waiting_task=["Event"]), None)
     assert plain["pending"] == [{"command": "Daily", "next_run": ""}]
+
+
+def test_bridged_alas_wait_until_publishes_no_current(monkeypatch):
+    class FakeBase:
+        def __init__(self):
+            upcoming = SimpleNamespace(command="Commission", next_run=datetime(2099, 1, 1, 0, 0, 0))
+            self.config = SimpleNamespace(pending_task=[], waiting_task=[upcoming], task=upcoming)
+
+        def get_next_task(self):
+            return "Commission"
+
+        def wait_until(self, future):
+            return True
+
+    monkeypatch.setattr(runner, "_load_base_alas", lambda: FakeBase)
+    monkeypatch.setattr(runner, "_BRIDGED_CLASSES", {})
+    snapshots: queue.Queue = queue.Queue()
+    BridgedAlas = runner._load_bridged_alas(snapshots, logger=None, parent_pid=os.getpid())
+    app = BridgedAlas()
+
+    # Upstream binds config.task to the upcoming task before sleeping; the
+    # wait snapshot must still report nothing running.
+    assert app.wait_until(datetime(2099, 1, 1, 0, 0, 0)) is True
+    waiting_snapshot = snapshots.get_nowait()
+    assert waiting_snapshot["current"] is None
+    assert waiting_snapshot["pending"] == []
+    assert waiting_snapshot["waiting"] == [{"command": "Commission", "next_run": "2099-01-01 00:00:00"}]
+
+    assert app.get_next_task() == "Commission"
+    running_snapshot = snapshots.get_nowait()
+    assert running_snapshot["current"] == {"command": "Commission", "next_run": ""}
 
 
 def test_plain_tail_strips_ansi():
@@ -718,15 +750,19 @@ def test_child_entry_real_spawn_loop_and_stop(tmp_path, fake_engine_tree, monkey
         assert hub.latest_status("alas")["alive"] is True
         assert hub.latest_status("alas")["running_func"] == "alas"
         assert hub.latest_status("alas")["pid"] == pid
-        expected_current = {"command": "Main", "next_run": "2020-01-01 00:00:00"}
+        # The wait snapshot reports nothing running (upstream binds
+        # config.task to the upcoming task before sleeping).
+        expected_pending = [{"command": "Daily", "next_run": "2020-01-01 00:00:00"}]
+        expected_waiting = [{"command": "Event", "next_run": "2099-01-01 00:00:00"}]
         assert _wait_for(
-            lambda: (hub.latest_scheduler("alas") or {}).get("current") == expected_current,
+            lambda: (hub.latest_scheduler("alas") or {}).get("current") is None
+            and (hub.latest_scheduler("alas") or {}).get("pending") == expected_pending,
             timeout=5.0,
         )
         snapshot = hub.latest_scheduler("alas")
-        assert snapshot["current"] == expected_current
-        assert snapshot["pending"] == [{"command": "Daily", "next_run": "2020-01-01 00:00:00"}]
-        assert snapshot["waiting"] == [{"command": "Event", "next_run": "2099-01-01 00:00:00"}]
+        assert snapshot["current"] is None
+        assert snapshot["pending"] == expected_pending
+        assert snapshot["waiting"] == expected_waiting
 
         stopped = manager.stop("alas")
         assert stopped["stopped"] is True

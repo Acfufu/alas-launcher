@@ -169,9 +169,10 @@ def _load_bridged_alas(scheduler_queue: Any, logger: Any, parent_pid: int):
 
         def wait_until(self, future):
             # get_next() has already computed pending_task/waiting_task and
-            # the loop is about to sleep until ``future``: publish the
-            # waiting state now instead of holding a stale snapshot.
-            self._publish_snapshot(getattr(self.config, "task", None))
+            # bound ``config.task`` to the *upcoming* task; nothing runs while
+            # the loop sleeps until ``future``, so current must stay None
+            # (clients read a non-null current as "task running").
+            self._publish_snapshot(None)
             return super().wait_until(future)
 
     BridgedAlas.__name__ = "BridgedAlas"
