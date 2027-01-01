@@ -579,7 +579,7 @@ extension AppModel {
     // MARK: P2-5 MCP / login item / shortcuts
 
     var bundledMCPServerPath: String? {
-        Bundle.main.url(forResource: "mcp_server", withExtension: "py", subdirectory: "mcp")?.path
+        paths.existingMCPServerFile?.path
     }
 
     func refreshMCPConfig() {

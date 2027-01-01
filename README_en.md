@@ -118,9 +118,18 @@ uv run --project python-env --frozen pytest bridge/tests/ -q
 scripts/verify_patches.sh                 # prove patches apply and import on clean upstream
 scripts/check_patch_adoption.sh <upstream-checkout-dir>  # reverse-apply probe: flag patches upstream already adopted (canary runs it daily)
 bash scripts/phase0_gate.sh               # full Phase 0 gate (clone upstream + patches + smoke + bridge tests)
+scripts/dev_run.sh                        # symlink resource dir and launch AlasDev (bridge edits reload on Restart Engine)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `bridge-and-patches` (ruff / pyright / pytest / manifest check), `swift-macos` (`swift test` + `xcodegen`/`xcodebuild`), and `docs` (`scripts/check_readmes.py` + cspell over both READMEs and `AGENTS.md`) on push / PR. `.github/workflows/upstream-canary.yml` verifies the patches and critical imports against the latest upstream daily at 03:00 UTC, maintains a single `upstream-canary` issue on failure, and closes it once green again. Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`: it verifies the tag against the in-repo version sources, builds the Release app with ad-hoc signing, and publishes a GitHub Release with `Alas-<version>.zip` and its `.sha256`, plus `Alas-<version>.dSYM.zip` and its `.sha256` for crash symbolication; release notes come from `.github/release-notes/<tag>.md` when present, otherwise GitHub generates them.
+
+### Dev loop (bridge changes without reinstalling)
+
+The app bundle embeds the bridge, so regular edits need a rebuild and reinstall; while developing, the app can load its resources straight from the source tree. `scripts/dev_run.sh` builds a symlink directory at `~/Library/Application Support/Alas-Dev/dev_resources` pointing into this repository (`alas_bridge/`, `patches/`, `python-env/`, `mcp/mcp_server.py`) and launches `/Applications/AlasDev.app` with `ALAS_PROFILE=dev` and `ALAS_RESOURCES_DIR` (build it first with `scripts/build_install_mac.sh --dev`; `--prepare-only` only prepares the directory). After editing `bridge/alas_bridge`, press "Restart Engine" in the app to load the new code without reinstalling or re-signing.
+
+The equivalent in-app switch lives under Settings → "MCP & Diagnostics" → "Developer": enable "Use development resources directory" and point it at a directory containing `alas_bridge/__main__.py` (the symlink directory above is prefilled as the default). The toggle is off by default and applies on the next app launch; the resource root precedence is `ALAS_RESOURCES_DIR` environment variable > enabled developer setting (when the directory is valid) > the bundle's `Contents/Resources`, while the data directory (settings, logs, profiles) is unaffected.
+
+The bridge's OpenAPI contract is pinned by `bridge/tests/test_openapi_contract.py` against `bridge/tests/openapi_snapshot.json` (`info.version` is ignored); after changing routes or models, regenerate the snapshot with `UPDATE_OPENAPI=1 uv run --project python-env --frozen pytest bridge/tests/test_openapi_contract.py -q` and commit it with the change.
 
 ## Patch maintenance
 

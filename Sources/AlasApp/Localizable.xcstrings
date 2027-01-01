@@ -331,6 +331,28 @@
         }
       }
     },
+    "ALAS_RESOURCES_DIR is set and overrides this setting.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "環境変数 ALAS_RESOURCES_DIR が設定されているため、この設定は無効です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已设置 ALAS_RESOURCES_DIR 环境变量，优先于此设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已設定 ALAS_RESOURCES_DIR 環境變數，優先於此設定。"
+          }
+        }
+      }
+    },
     "ALL": {
       "localizations": {
         "ja": {
@@ -503,6 +525,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已接受 %lld 個欄位。"
+          }
+        }
+      }
+    },
+    "Active: resources are loaded from this directory.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有効: このディレクトリからリソースを読み込んでいます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已生效：正在从该目录加载资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已生效：正在從該目錄載入資源。"
           }
         }
       }
@@ -4511,6 +4555,28 @@
         }
       }
     },
+    "Layout mirrors Contents/Resources (alas_bridge/, patches/, python-env/, mcp/); the directory must contain alas_bridge/__main__.py. Off by default and applies on the next launch. ALAS_RESOURCES_DIR in the environment overrides this setting. scripts/dev_run.sh builds the directory and launches AlasDev against the working tree.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "レイアウトは Contents/Resources と同じ（alas_bridge/、patches/、python-env/、mcp/）で、alas_bridge/__main__.py が必要です。既定では無効で、次回起動時に反映されます。環境変数 ALAS_RESOURCES_DIR がこの設定より優先されます。scripts/dev_run.sh はリポジトリからこのディレクトリを構築して AlasDev を起動します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录布局与 Contents/Resources 一致（alas_bridge/、patches/、python-env/、mcp/），且必须包含 alas_bridge/__main__.py。默认关闭，下次启动时生效。环境变量 ALAS_RESOURCES_DIR 优先于此设置。scripts/dev_run.sh 可基于当前仓库构建该目录并启动 AlasDev。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "目錄佈局與 Contents/Resources 一致（alas_bridge/、patches/、python-env/、mcp/），且必須包含 alas_bridge/__main__.py。預設關閉，下次啟動時生效。環境變數 ALAS_RESOURCES_DIR 優先於此設定。scripts/dev_run.sh 可依目前倉庫建置該目錄並啟動 AlasDev。"
+          }
+        }
+      }
+    },
     "Level": {
       "localizations": {
         "ja": {
@@ -5431,6 +5497,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "找不到 AVD。"
+          }
+        }
+      }
+    },
+    "No alas_bridge/__main__.py found at this path.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このパスに alas_bridge/__main__.py が見つかりません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此路径下未找到 alas_bridge/__main__.py。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "此路徑下找不到 alas_bridge/__main__.py。"
           }
         }
       }
@@ -7283,6 +7371,50 @@
         }
       }
     },
+    "Resources directory": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リソースディレクトリ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "资源目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "資源目錄"
+          }
+        }
+      }
+    },
+    "Resources root": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リソースルート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "资源根目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "資源根目錄"
+          }
+        }
+      }
+    },
     "Resources/mcp/mcp_server.py missing from bundle": {
       "localizations": {
         "ja": {
@@ -7899,6 +8031,28 @@
         }
       }
     },
+    "Saved — relaunch Alas to load resources from this directory.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保存しました — Alas を再起動するとこのディレクトリからリソースを読み込みます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 — 重新启动 Alas 后从该目录加载资源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已儲存 — 重新啟動 Alas 後從該目錄載入資源。"
+          }
+        }
+      }
+    },
     "Saved: %@": {
       "localizations": {
         "ja": {
@@ -8401,6 +8555,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "服務狀態"
+          }
+        }
+      }
+    },
+    "Set a directory that contains alas_bridge/__main__.py.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "alas_bridge/__main__.py を含むディレクトリを指定してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请设置一个包含 alas_bridge/__main__.py 的目录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "請設定一個包含 alas_bridge/__main__.py 的目錄。"
           }
         }
       }
@@ -10293,6 +10469,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "使用"
+          }
+        }
+      }
+    },
+    "Use development resources directory": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "開発リソースディレクトリを使用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用开发资源目录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "使用開發資源目錄"
           }
         }
       }

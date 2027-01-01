@@ -180,6 +180,42 @@ private final class SyncFixture {
 }
 
 final class UpstreamSyncEngineTests: XCTestCase {
+    func testSymlinkedPatchesRootProducesSameBundleAndRealSnapshot() async throws {
+        let fixture = try SyncFixture.make(label: "sync-symlink")
+        let fm = FileManager.default
+        let linkRoot = fixture.workspace.path("dev-resources")
+        try fm.createDirectory(at: linkRoot, withIntermediateDirectories: true)
+        let linkedPatches = linkRoot.appendingPathComponent("patches")
+        try fm.createSymbolicLink(at: linkedPatches, withDestinationURL: fixture.patchesDir)
+
+        let linked = try PatchBundleLoader.load(from: linkedPatches)
+        XCTAssertEqual(linked.hash, fixture.initialBundleHash)
+        XCTAssertEqual(
+            try PatchBundleLoader.listRegularFiles(under: linkedPatches.appendingPathComponent("assets_overlay")),
+            ["assets/overlay.txt"]
+        )
+
+        let configuration = UpstreamSyncEngine.Configuration(
+            paths: fixture.paths,
+            patchesDir: linkedPatches,
+            upstreamURL: URL(fileURLWithPath: fixture.origin.path),
+            upstreamRef: "master",
+            pythonExecutable: URL(fileURLWithPath: "/usr/bin/true"),
+            smokeRunner: fixture.smoke
+        )
+        let engine = UpstreamSyncEngine(configuration: configuration)
+        let result = await engine.sync()
+        XCTAssertEqual(result.status, .updated)
+        XCTAssertEqual(result.appliedPatches, ["0001-hello.patch"])
+
+        let snapshot = fixture.paths.lastGoodPatchBundleDir
+        let values = try snapshot.resourceValues(forKeys: [.isSymbolicLinkKey])
+        XCTAssertNotEqual(values.isSymbolicLink, true)
+        let snapshotBundle = try PatchBundleLoader.load(from: snapshot)
+        XCTAssertEqual(snapshotBundle.hash, fixture.initialBundleHash)
+        XCTAssertEqual(try readText(snapshot.appendingPathComponent("assets_overlay/assets/overlay.txt")), "overlay-v1\n")
+    }
+
     func testFirstSyncAppliesPatchesOverlayAndCommitsState() async throws {
         let fixture = try SyncFixture.make(label: "sync-first")
         let upstream = fixture.paths.upstreamDir

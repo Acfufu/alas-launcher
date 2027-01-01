@@ -491,6 +491,7 @@ struct DiagnosticsSettingsPage: View {
                 LabeledContent("Binary", value: Bundle.main.bundlePath)
                 LabeledContent("Data root", value: model.paths.dataRoot.path)
                 LabeledContent("Logs root", value: model.paths.logsRoot.path)
+                LabeledContent("Resources root", value: model.paths.resourcesRoot?.path ?? "—")
                 LabeledContent("Settings file", value: model.paths.settingsFile.path)
                 LabeledContent(
                     "Notification state",
@@ -515,6 +516,35 @@ struct DiagnosticsSettingsPage: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Developer") {
+                Toggle("Use development resources directory", isOn: Binding(
+                    get: { model.settings.useDevResources },
+                    set: { newValue in
+                        model.updateSettings { settings in
+                            settings.useDevResources = newValue
+                            let current = (settings.devResourcesPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            if newValue, current.isEmpty {
+                                settings.devResourcesPath = model.paths.devResourcesDefaultDir.path
+                            }
+                        }
+                    }
+                ))
+                TextField("Resources directory", text: Binding(
+                    get: { model.settings.devResourcesPath ?? "" },
+                    set: { newValue in
+                        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        model.updateSettings { $0.devResourcesPath = trimmed.isEmpty ? nil : trimmed }
+                    }
+                ))
+                .font(.caption.monospaced())
+                .disabled(!model.settings.useDevResources)
+                developerResourcesStatus
+                Text("Layout mirrors Contents/Resources (alas_bridge/, patches/, python-env/, mcp/); the directory must contain alas_bridge/__main__.py. Off by default and applies on the next launch. ALAS_RESOURCES_DIR in the environment overrides this setting. scripts/dev_run.sh builds the directory and launches AlasDev against the working tree.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("Keyboard shortcuts") {
                 shortcutRow("Refresh everything", "⌘R")
                 shortcutRow("Clear current log view", "⌘K")
@@ -535,6 +565,34 @@ struct DiagnosticsSettingsPage: View {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    @ViewBuilder
+    private var developerResourcesStatus: some View {
+        if model.resourcesEnvOverrideActive {
+            Text("ALAS_RESOURCES_DIR is set and overrides this setting.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if model.settings.useDevResources {
+            let path = (model.settings.devResourcesPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if path.isEmpty {
+                Text("Set a directory that contains alas_bridge/__main__.py.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else if AppPaths.devResourcesOverride(enabled: true, path: path) == nil {
+                Text("No alas_bridge/__main__.py found at this path.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if model.devResourcesSettingActive {
+                Text("Active: resources are loaded from this directory.")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+            } else {
+                Text("Saved — relaunch Alas to load resources from this directory.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
     }
 }

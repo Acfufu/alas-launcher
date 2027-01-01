@@ -68,6 +68,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// Minimum level captured by first-party shell logging (`shell.log` +
     /// Unified Logging + the in-app "Shell" terminal source).
     public var shellLogLevel: ShellLogLevel
+    /// Developer: load the runtime resources (`alas_bridge/`, `patches/`,
+    /// `python-env/`, `mcp/`) from `devResourcesPath` instead of the app
+    /// bundle. Off by default; applies on the next app launch.
+    public var useDevResources: Bool
+    /// Directory backing `useDevResources`; `nil`/empty = unset.
+    public var devResourcesPath: String?
 
     public init(
         language: String? = nil,
@@ -90,7 +96,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         notifyTaskComplete: Bool = false,
         notifyEmulatorEvents: Bool = true,
         notifyOnepush: Bool = false,
-        shellLogLevel: ShellLogLevel = .info
+        shellLogLevel: ShellLogLevel = .info,
+        useDevResources: Bool = false,
+        devResourcesPath: String? = nil
     ) {
         self.language = language
         self.autoStartEngine = autoStartEngine
@@ -113,6 +121,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.notifyEmulatorEvents = notifyEmulatorEvents
         self.notifyOnepush = notifyOnepush
         self.shellLogLevel = shellLogLevel
+        self.useDevResources = useDevResources
+        self.devResourcesPath = devResourcesPath
     }
 
     /// Profile-aware defaults.
@@ -145,6 +155,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case notifyEmulatorEvents
         case notifyOnepush
         case shellLogLevel
+        case useDevResources
+        case devResourcesPath
     }
 
     public init(from decoder: Decoder) throws {
@@ -187,6 +199,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.notifyEmulatorEvents = (try? container.decodeIfPresent(Bool.self, forKey: .notifyEmulatorEvents)) ?? defaults.notifyEmulatorEvents
         self.notifyOnepush = (try? container.decodeIfPresent(Bool.self, forKey: .notifyOnepush)) ?? defaults.notifyOnepush
         self.shellLogLevel = (try? container.decodeIfPresent(ShellLogLevel.self, forKey: .shellLogLevel)) ?? defaults.shellLogLevel
+        self.useDevResources = (try? container.decodeIfPresent(Bool.self, forKey: .useDevResources)) ?? defaults.useDevResources
+        let decodedDevResourcesPath = try? container.decodeIfPresent(String.self, forKey: .devResourcesPath)
+        self.devResourcesPath = decodedDevResourcesPath ?? defaults.devResourcesPath
     }
 }
 

@@ -179,6 +179,9 @@ public enum PatchBundleLoader {
 
     public static func load(from root: URL) throws -> PatchBundle {
         let fileManager = FileManager.default
+        // Developer resources may link `patches/` into the working tree; resolve
+        // symlinks so overlay enumeration, hashing and bundle snapshots see real paths.
+        let root = root.resolvingSymlinksInPath()
         let manifestURL = root.appendingPathComponent(manifestFileName)
         guard fileManager.fileExists(atPath: manifestURL.path) else {
             throw UpstreamSyncError.patchBundleInvalid("manifest.json not found at \(manifestURL.path)")
@@ -237,6 +240,7 @@ public enum PatchBundleLoader {
 
     /// Recursively list regular files under `directory` as sorted relative POSIX paths.
     static func listRegularFiles(under directory: URL) throws -> [String] {
+        let directory = directory.resolvingSymlinksInPath()
         let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -976,6 +980,7 @@ public actor UpstreamSyncEngine {
     /// Written to a sibling temp dir and moved into place.
     private func snapshotBundle(from source: URL, to destination: URL) throws {
         let fileManager = FileManager.default
+        let source = source.resolvingSymlinksInPath()
         let parent = destination.deletingLastPathComponent()
         do {
             try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)

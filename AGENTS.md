@@ -24,6 +24,7 @@ cd python-env && uv sync --frozen
 uv run --project python-env --frozen ruff check bridge/
 uv run --project python-env --frozen pyright bridge/
 uv run --project python-env --frozen pytest bridge/tests/ -q
+UPDATE_OPENAPI=1 uv run --project python-env --frozen pytest bridge/tests/test_openapi_contract.py -q  # regenerate openapi_snapshot.json
 
 # Gates
 scripts/verify_patches.sh                                 # patches apply & import on clean upstream
@@ -34,6 +35,7 @@ python3 scripts/check_localization.py <derived-data-dir>  # string catalog drift
 # Build / install
 scripts/build_install_mac.sh --dev --no-install
 scripts/build_install_mac.sh --release
+scripts/dev_run.sh                                        # AlasDev against the working tree (symlink resources dir + ALAS_RESOURCES_DIR)
 ```
 
 ## Rules

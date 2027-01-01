@@ -24,6 +24,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(prod.notifyTaskComplete)
         XCTAssertTrue(prod.notifyEmulatorEvents)
         XCTAssertFalse(prod.notifyOnepush)
+        XCTAssertFalse(prod.useDevResources)
+        XCTAssertNil(prod.devResourcesPath)
 
         let dev = AppSettings.defaults(profile: .dev)
         XCTAssertEqual(dev.port, 22367)
@@ -66,6 +68,8 @@ final class AppSettingsTests: XCTestCase {
         settings.notifyTaskComplete = true
         settings.notifyEmulatorEvents = false
         settings.notifyOnepush = true
+        settings.useDevResources = true
+        settings.devResourcesPath = "/opt/alas/dev-resources"
 
         try store.save(settings)
 
@@ -96,6 +100,7 @@ final class AppSettingsTests: XCTestCase {
         var settings = AppSettings.defaults(profile: .dev)
         settings.language = "en-US"
         settings.uvPath = "/opt/custom/uv"
+        settings.devResourcesPath = "/opt/alas/dev-resources"
         try store.save(settings)
 
         let data = try Data(contentsOf: store.fileURL)
@@ -106,7 +111,7 @@ final class AppSettingsTests: XCTestCase {
             "emulatorDefaultHeadless", "emulatorQuickSwitch", "emulatorIdleRestart",
             "logRetentionDays", "logSizeLimitGB",
             "notifyEnabled", "notifySchedulerDeath", "notifyTaskComplete", "notifyEmulatorEvents",
-            "notifyOnepush", "shellLogLevel",
+            "notifyOnepush", "shellLogLevel", "useDevResources", "devResourcesPath",
         ]
         XCTAssertEqual(Set(object.keys), expectedKeys)
         XCTAssertEqual(object["language"] as? String, "en-US")
@@ -116,6 +121,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(object["emulatorControlTier"] as? String, "manual")
         XCTAssertEqual(object["logSizeLimitGB"] as? Double, 5.0)
         XCTAssertEqual(object["autoStartEngine"] as? Bool, true)
+        XCTAssertEqual(object["useDevResources"] as? Bool, false)
+        XCTAssertEqual(object["devResourcesPath"] as? String, "/opt/alas/dev-resources")
     }
 
     func testMissingFileFallsBackToProfileDefaults() throws {
@@ -185,6 +192,17 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.notifyEnabled)
         XCTAssertTrue(settings.closeToTray)
         XCTAssertEqual(settings.emulatorDefaultHeadless, false)
+        // Developer resources override is off unless explicitly enabled.
+        XCTAssertFalse(settings.useDevResources)
+        XCTAssertNil(settings.devResourcesPath)
+
+        // Wrong-typed developer fields fall back to defaults too.
+        let badTypes = AppSettingsStore(fileURL: workspace.path("state/bad-types.json"), profile: .dev)
+        try writeFile(badTypes.fileURL, "{\"useDevResources\": \"yes\", \"devResourcesPath\": 42}")
+        let badResult = badTypes.loadResult()
+        XCTAssertFalse(badResult.recoveredFromCorruption)
+        XCTAssertFalse(badResult.settings.useDevResources)
+        XCTAssertNil(badResult.settings.devResourcesPath)
 
         // Same partial file on the prod profile gets port 22267.
         let prodStore = AppSettingsStore(fileURL: workspace.path("state/prod-settings.json"), profile: .prod)

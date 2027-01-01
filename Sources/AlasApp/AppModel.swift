@@ -257,16 +257,21 @@ final class AppModel {
     // MARK: Init
 
     private init() {
-        let paths = AppPaths()
+        let basePaths = AppPaths()
+        let settingsStore = AppSettingsStore(paths: basePaths)
+        let loadResult = Self.loadInitialSettings(store: settingsStore, paths: basePaths)
+        // Launch-time resource root precedence: ALAS_RESOURCES_DIR env >
+        // enabled developer setting > bundle Resources. Settings live under
+        // dataRoot, which is independent of the resource root.
+        let paths = AppPaths.resolveActive(base: basePaths, settings: loadResult.settings)
         self.paths = paths
-        self.settingsStore = AppSettingsStore(paths: paths)
+        self.settingsStore = settingsStore
         self.uvManager = UvManager(paths: paths)
         self.projector = RuntimeProjector(paths: paths)
         self.supervisor = BridgeSupervisor(paths: paths)
         let store = SyncStateStore(paths: paths)
         self.stateStore = store
 
-        let loadResult = Self.loadInitialSettings(store: settingsStore, paths: paths)
         let initialLocale = LanguageID.catalogLocale(
             for: LanguageID.resolveID(
                 stored: loadResult.settings.language,
@@ -315,11 +320,7 @@ final class AppModel {
         self.notificationAuthorization = String(localized: LocalizedStringResource("Unknown", locale: initialLocale))
         self.loginItemStatus = String(localized: LocalizedStringResource("Unknown", locale: initialLocale))
         self.mcpConfigText = MCPClientConfig.configurationJSON(
-            serverPath: Bundle.main.url(
-                forResource: "mcp_server",
-                withExtension: "py",
-                subdirectory: "mcp"
-            )?.path ?? String(localized: LocalizedStringResource("<Resources/mcp/mcp_server.py missing from bundle>",
+            serverPath: paths.existingMCPServerFile?.path ?? String(localized: LocalizedStringResource("<Resources/mcp/mcp_server.py missing from bundle>",
                 locale: initialLocale
             )),
             runtimeJSONPath: paths.runtimeFile.path
@@ -461,6 +462,21 @@ final class AppModel {
         guard let lastGood = syncState.lastGoodSHA, !lastGood.isEmpty else { return false }
         guard let appliedHash = syncState.patchBundleHash, let currentHash = patchManifestHash else { return false }
         return appliedHash == currentHash
+    }
+
+    /// True when the active resource root came from `ALAS_RESOURCES_DIR`.
+    var resourcesEnvOverrideActive: Bool {
+        let value = ProcessInfo.processInfo.environment[AppPaths.resourcesEnvironmentKey] ?? ""
+        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// True when the enabled developer setting supplied the active resource root.
+    var devResourcesSettingActive: Bool {
+        guard !resourcesEnvOverrideActive,
+              let override = AppPaths.devResourcesOverride(enabled: settings.useDevResources, path: settings.devResourcesPath),
+              let active = paths.resourcesRoot
+        else { return false }
+        return override.path == active.standardizedFileURL.path
     }
 
     static func isMainLoopFunction(_ function: String?, mod: String?) -> Bool {

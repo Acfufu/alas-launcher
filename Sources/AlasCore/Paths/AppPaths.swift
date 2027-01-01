@@ -91,13 +91,58 @@ public struct AppPaths: Sendable, Equatable {
         FileManager.default.homeDirectoryForCurrentUser
     }
 
+    /// Environment override for the resource root (CLI / `scripts/dev_run.sh`).
+    public static let resourcesEnvironmentKey = "ALAS_RESOURCES_DIR"
+
     /// Resource root: `ALAS_RESOURCES_DIR` override (CLI/dev), else the main
     /// bundle's `Contents/Resources`.
     public static func bundleResourcesRoot() -> URL? {
-        if let override = ProcessInfo.processInfo.environment["ALAS_RESOURCES_DIR"], !override.isEmpty {
+        if let override = ProcessInfo.processInfo.environment[resourcesEnvironmentKey], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
         return Bundle.main.resourceURL
+    }
+
+    /// Expected location of `alas_bridge/__main__.py` under a resource root;
+    /// the bridge supervisor refuses to start without it.
+    public static let bridgeEntryRelativePath = "alas_bridge/__main__.py"
+
+    /// Resolves a developer resources override from settings. `nil` unless
+    /// enabled and the directory looks like a resources root
+    /// (`alas_bridge/__main__.py` present).
+    public static func devResourcesOverride(
+        enabled: Bool,
+        path: String?,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard enabled else { return nil }
+        let trimmed = (path ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: (trimmed as NSString).expandingTildeInPath, isDirectory: true)
+        let entry = url.appendingPathComponent(bridgeEntryRelativePath).path
+        guard fileManager.fileExists(atPath: entry) else { return nil }
+        return url.standardizedFileURL
+    }
+
+    /// Launch-time resource root precedence: `ALAS_RESOURCES_DIR` environment
+    /// override > enabled developer setting > the bundle `Resources` directory.
+    /// The setting points elsewhere only when the env override is absent and
+    /// the configured directory is valid; otherwise `base` is returned as-is.
+    public static func resolveActive(
+        base: AppPaths,
+        settings: AppSettings,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> AppPaths {
+        let envOverride = (environment[resourcesEnvironmentKey] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard envOverride.isEmpty else { return base }
+        guard let override = devResourcesOverride(
+            enabled: settings.useDevResources,
+            path: settings.devResourcesPath
+        ) else {
+            return base
+        }
+        return AppPaths(profile: base.profile, homeDirectory: base.homeDirectory, resourcesRoot: override)
     }
 
     // MARK: Identity
@@ -204,6 +249,18 @@ public struct AppPaths: Sendable, Equatable {
 
     public var mcpServerFile: URL? {
         mcpResourcesDir?.appendingPathComponent("mcp_server.py")
+    }
+
+    /// `mcp/mcp_server.py` only when it actually exists on disk.
+    public var existingMCPServerFile: URL? {
+        guard let file = mcpServerFile, FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
+    /// Conventional developer resources directory: `<dataRoot>/dev_resources`
+    /// (the symlink farm built by `scripts/dev_run.sh`).
+    public var devResourcesDefaultDir: URL {
+        dataRoot.appendingPathComponent("dev_resources", isDirectory: true)
     }
 
     // MARK: Directory creation

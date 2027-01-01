@@ -166,4 +166,77 @@ final class AppPathsTests: XCTestCase {
         XCTAssertEqual(AppProfile.allCases, [.prod, .dev])
         XCTAssertEqual(AppPaths.bundleResourcesRoot()?.path, Bundle.main.resourceURL?.path)
     }
+
+    func testDevResourcesOverrideValidation() throws {
+        let workspace = try TestWorkspace(label: "paths-devres")
+        let valid = workspace.path("dev_resources")
+        XCTAssertNil(AppPaths.devResourcesOverride(enabled: false, path: valid.path))
+        XCTAssertNil(AppPaths.devResourcesOverride(enabled: true, path: nil))
+        XCTAssertNil(AppPaths.devResourcesOverride(enabled: true, path: "   "))
+        XCTAssertNil(AppPaths.devResourcesOverride(enabled: true, path: workspace.path("missing").path))
+
+        // Directory exists but lacks alas_bridge/__main__.py.
+        try FileManager.default.createDirectory(at: valid, withIntermediateDirectories: true)
+        XCTAssertNil(AppPaths.devResourcesOverride(enabled: true, path: valid.path))
+
+        try writeFile(valid.appendingPathComponent("alas_bridge/__main__.py"), "# entry\n")
+        XCTAssertEqual(
+            AppPaths.devResourcesOverride(enabled: true, path: "  \(valid.path)  ")?.path,
+            valid.standardizedFileURL.path
+        )
+    }
+
+    func testResolveActivePrecedence() throws {
+        let workspace = try TestWorkspace(label: "paths-active")
+        let base = AppPaths(profile: .dev, homeDirectory: workspace.home, resourcesRoot: workspace.resources)
+        let devRoot = workspace.path("dev_resources")
+        try writeFile(devRoot.appendingPathComponent("alas_bridge/__main__.py"), "# entry\n")
+
+        var settings = AppSettings.defaults(profile: .dev)
+        settings.devResourcesPath = devRoot.path
+
+        // Disabled setting keeps the base (bundle) root.
+        let disabled = AppPaths.resolveActive(base: base, settings: settings, environment: [:])
+        XCTAssertEqual(disabled.resourcesRoot?.path, workspace.resources.path)
+
+        // Enabled + valid directory wins over the bundle root; data/logs
+        // roots stay on the profile directories.
+        settings.useDevResources = true
+        let active = AppPaths.resolveActive(base: base, settings: settings, environment: [:])
+        XCTAssertEqual(active.resourcesRoot?.path, devRoot.standardizedFileURL.path)
+        XCTAssertEqual(active.dataRoot.path, base.dataRoot.path)
+        XCTAssertEqual(active.logsRoot.path, base.logsRoot.path)
+        XCTAssertEqual(active.profile, base.profile)
+
+        // Invalid directory falls back to base.
+        var invalid = settings
+        invalid.devResourcesPath = workspace.path("nope").path
+        let fallback = AppPaths.resolveActive(base: base, settings: invalid, environment: [:])
+        XCTAssertEqual(fallback.resourcesRoot?.path, workspace.resources.path)
+
+        // ALAS_RESOURCES_DIR env override beats the enabled setting: base is
+        // kept untouched.
+        let viaEnv = AppPaths.resolveActive(
+            base: base,
+            settings: settings,
+            environment: [AppPaths.resourcesEnvironmentKey: workspace.path("env_resources").path]
+        )
+        XCTAssertEqual(viaEnv.resourcesRoot?.path, workspace.resources.path)
+    }
+
+    func testDevResourcesDefaultDirAndExistingMCPServerFile() throws {
+        let workspace = try TestWorkspace(label: "paths-devres-default")
+        let paths = AppPaths(profile: .dev, homeDirectory: workspace.home, resourcesRoot: nil)
+        XCTAssertEqual(
+            paths.devResourcesDefaultDir.path,
+            paths.dataRoot.appendingPathComponent("dev_resources").path
+        )
+        XCTAssertNil(paths.existingMCPServerFile)
+
+        let withResources = workspace.makePaths(profile: .dev)
+        XCTAssertNil(withResources.existingMCPServerFile)
+        let mcp = withResources.mcpResourcesDir?.appendingPathComponent("mcp_server.py")
+        try writeFile(XCTUnwrap(mcp), "# mcp\n")
+        XCTAssertEqual(withResources.existingMCPServerFile?.path, mcp?.path)
+    }
 }

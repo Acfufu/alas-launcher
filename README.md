@@ -117,9 +117,18 @@ uv run --project python-env --frozen pytest bridge/tests/ -q
 scripts/verify_patches.sh                 # 在干净上游上验证补丁可应用且可导入
 scripts/check_patch_adoption.sh <上游检出目录>  # 反向试应用：探测已被上游采纳的补丁（金丝雀每日自动跑）
 bash scripts/phase0_gate.sh               # Phase 0 全量门禁（克隆上游 + 补丁 + 冒烟 + bridge 测试）
+scripts/dev_run.sh                        # 软链资源目录并启动 AlasDev（改 bridge 后重启引擎即生效）
 ```
 
 CI（`.github/workflows/ci.yml`）在 push / PR 上运行 `bridge-and-patches`（ruff / pyright / pytest / manifest 校验）、`swift-macos`（`swift test` + `xcodegen`/`xcodebuild`）与 `docs`（`scripts/check_readmes.py` + cspell 校验双语 README 与 `AGENTS.md`）。`.github/workflows/upstream-canary.yml` 每日 03:00 UTC 用最新上游验证补丁与关键导入，失败时维护单条 `upstream-canary` Issue，恢复后自动关闭。推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`：校验标签与仓库内版本号一致后以 ad-hoc 签名构建 Release 应用并发布 GitHub Release（`Alas-<版本>.zip` + `.sha256`，以及用于崩溃符号化的 `Alas-<版本>.dSYM.zip` + `.sha256`）；发布说明取自 `.github/release-notes/<标签>.md`，缺省由 GitHub 自动生成。
+
+### 开发热循环（bridge 改动免重装）
+
+应用包内置桥接代码，常规改动需要重新构建安装；开发时可让应用直接从源码树加载资源：`scripts/dev_run.sh` 在 `~/Library/Application Support/Alas-Dev/dev_resources` 建立指向本仓库的软链目录（`alas_bridge/`、`patches/`、`python-env/`、`mcp/mcp_server.py`），并以 `ALAS_PROFILE=dev` + `ALAS_RESOURCES_DIR` 启动 `/Applications/AlasDev.app`（先 `scripts/build_install_mac.sh --dev` 构建；`--prepare-only` 只准备目录）。修改 `bridge/alas_bridge` 后在应用内点「重启引擎」即加载新代码，无需重装或重新签名。
+
+等效的界面开关位于设置 →「MCP 与诊断」→「开发者」：打开「使用开发资源目录」并填写包含 `alas_bridge/__main__.py` 的目录（默认预填上述软链目录）。开关默认关闭、下次启动应用生效；资源根优先级为 `ALAS_RESOURCES_DIR` 环境变量 > 已启用的开发者设置（目录有效时）> 应用包内 `Contents/Resources`，数据目录（设置、日志、档案）不受影响。
+
+Bridge 的 OpenAPI 契约由 `bridge/tests/test_openapi_contract.py` 对照 `bridge/tests/openapi_snapshot.json` 固定（忽略 `info.version`）；改动路由或模型后运行 `UPDATE_OPENAPI=1 uv run --project python-env --frozen pytest bridge/tests/test_openapi_contract.py -q` 重生成快照，并随改动一起提交。
 
 ## 补丁维护
 
