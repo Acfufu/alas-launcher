@@ -43,7 +43,7 @@ targets:
         CFBundleIconFile: icon
         CFBundlePackageType: APPL
         CFBundleExecutable: $(EXECUTABLE_NAME)
-        CFBundleShortVersionString: "0.1.1"
+        CFBundleShortVersionString: "0.1.2"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
         LSApplicationCategoryType: public.app-category.utilities
@@ -56,7 +56,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: moe.taiho.alas
         PRODUCT_NAME: Alas
-        MARKETING_VERSION: "0.1.1"
+        MARKETING_VERSION: "0.1.2"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_ENTITLEMENTS: Support/Alas.entitlements
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
@@ -85,7 +85,7 @@ targets:
         CFBundleIconFile: icon
         CFBundlePackageType: APPL
         CFBundleExecutable: $(EXECUTABLE_NAME)
-        CFBundleShortVersionString: "0.1.1-dev"
+        CFBundleShortVersionString: "0.1.2-dev"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
         LSApplicationCategoryType: public.app-category.utilities
@@ -98,7 +98,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: moe.taiho.alas.dev
         PRODUCT_NAME: AlasDev
-        MARKETING_VERSION: "0.1.1"
+        MARKETING_VERSION: "0.1.2"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_ENTITLEMENTS: Support/Alas.entitlements
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ALAS_DEV"
