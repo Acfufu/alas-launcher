@@ -287,10 +287,50 @@ extension AppModel {
     private func handleFleetEvent(_ event: EmuEvent) async {
         lastFleetEvent = event
         switch event.incident {
-        case .died, .crashHalt, .idleRestarted:
+        case .died:
             await screenCapture.invalidate(avd: event.avd)
+            postIslandEvent(
+                title: String(localized: LocalizedStringResource("Emulator died: \(event.avd)", locale: appLocale)),
+                subtitle: String(localized: LocalizedStringResource("Check Log Terminal", locale: appLocale)),
+                tone: .destructive,
+                symbol: "exclamationmark.triangle.fill",
+                kind: .error,
+                dedupeKey: "emu-died:\(event.avd)",
+                opensLogs: true
+            )
+        case .crashHalt:
+            await screenCapture.invalidate(avd: event.avd)
+            postIslandEvent(
+                title: String(localized: LocalizedStringResource("Emulator halted: \(event.avd)", locale: appLocale)),
+                subtitle: String(localized: LocalizedStringResource("Check Log Terminal", locale: appLocale)),
+                tone: .destructive,
+                symbol: "xmark.octagon.fill",
+                kind: .error,
+                dedupeKey: "emu-crashHalt:\(event.avd)",
+                opensLogs: true
+            )
+        case .idleRestarted:
+            await screenCapture.invalidate(avd: event.avd)
+            postIslandEvent(
+                title: String(localized: LocalizedStringResource("Emulator idle restarted: \(event.avd)", locale: appLocale)),
+                subtitle: String(localized: LocalizedStringResource("Quiet-window memory reclaim", locale: appLocale)),
+                tone: .info,
+                symbol: "arrow.clockwise.circle.fill",
+                kind: .lifecycle,
+                dedupeKey: "emu-idleRestarted:\(event.avd)",
+                opensLogs: false
+            )
         case .crashRevived:
             schedulePostReviveRecovery(for: event.avd)
+            postIslandEvent(
+                title: String(localized: LocalizedStringResource("Emulator revived: \(event.avd)", locale: appLocale)),
+                subtitle: String(localized: LocalizedStringResource("Automatic recovery triggered", locale: appLocale)),
+                tone: .info,
+                symbol: "arrow.triangle.2.circlepath.circle.fill",
+                kind: .lifecycle,
+                dedupeKey: "emu-crashRevived:\(event.avd)",
+                opensLogs: false
+            )
         case .stuck:
             break
         }

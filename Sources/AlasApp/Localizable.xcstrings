@@ -1057,6 +1057,28 @@
         }
       }
     },
+    "Automatic recovery triggered": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動復旧を実行しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已触发自动恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已觸發自動恢復"
+          }
+        }
+      }
+    },
     "Automatically falls back to Solid when macOS Reduce Transparency is enabled.": {
       "localizations": {
         "ja": {
@@ -1097,6 +1119,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "啟動時自動更新上游"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
           }
         }
       }
@@ -1427,6 +1471,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "正在建構執行階段投影"
+          }
+        }
+      }
+    },
+    "Built-in MacBook notch HUD that stays invisible when idle, extends ears on activity, peeks on hover, and opens a detached Control Center on click.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵ノッチディスプレイ専用：待機中は非表示のホバー領域となり、実行中やアラート時に両端を表示、ホバーで要約、クリックで独立したコントロールセンターを開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在内置刘海屏启用：空闲时隐藏为无感热区，活动或告警时伸出双耳，悬停速览，点击弹出独立控制中心。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅在內建瀏海螢幕啟用：閒置時隱藏為無感熱區，活動或告警時伸出雙耳，懸停速覽，點擊彈出獨立控制中心。"
           }
         }
       }
@@ -2109,6 +2175,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "保守"
+          }
+        }
+      }
+    },
+    "Control Center": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントロールセンター"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制中心"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制中心"
           }
         }
       }
@@ -2839,6 +2927,28 @@
         }
       }
     },
+    "Dismiss": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉"
+          }
+        }
+      }
+    },
     "Draggable always-on-top glass pill showing live task state; hover or click to expand mini controls and 1 fps emulator preview.": {
       "localizations": {
         "ja": {
@@ -2857,6 +2967,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "可自由拖曳的置頂液態玻璃膠囊，即時顯示任務狀態；點擊展開迷你控制列與 1 fps 模擬器預覽。"
+          }
+        }
+      }
+    },
+    "Dwell 0.20s over the built-in MacBook notch to peek status. When off, click the notch or wait for alerts.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵ノッチ上に 0.20 秒ホバーして要約を表示します。オフ時もクリックやアラートで表示できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鼠标在内置刘海处停留 0.20s 后展开速览。关闭后仍可点击刘海或等待告警自动弹出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滑鼠在內建瀏海處停留 0.20s 後展開速覽。關閉後仍可點擊瀏海或等待告警自動彈出。"
           }
         }
       }
@@ -2949,6 +3081,72 @@
         }
       }
     },
+    "Emulator died: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータが停止しました: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器意外退出：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器意外退出：%@"
+          }
+        }
+      }
+    },
+    "Emulator halted: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータの自動復旧を停止しました: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器已熔断停止：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器已熔斷停止：%@"
+          }
+        }
+      }
+    },
+    "Emulator idle restarted: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータをアイドル再起動しました: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器已空闲重启：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器已閒置重啟：%@"
+          }
+        }
+      }
+    },
     "Emulator incidents": {
       "localizations": {
         "ja": {
@@ -2967,6 +3165,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "模擬器事件"
+          }
+        }
+      }
+    },
+    "Emulator revived: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータを自動復旧しました: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器已自动拉起：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器已自動拉起：%@"
           }
         }
       }
@@ -3539,6 +3759,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "展開"
+          }
+        }
+      }
+    },
+    "Expand on notch hover": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノッチのホバーで展開"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬停刘海展开速览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "懸停瀏海展開速覽"
           }
         }
       }
@@ -5699,6 +5941,28 @@
         }
       }
     },
+    "Logs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日誌"
+          }
+        }
+      }
+    },
     "Logs root": {
       "localizations": {
         "ja": {
@@ -5849,6 +6113,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "MaaEnd 執行中——非豁免啟動已封鎖"
+          }
+        }
+      }
+    },
+    "Main Window": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メインウィンドウ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主視窗"
           }
         }
       }
@@ -6601,6 +6887,28 @@
         }
       }
     },
+    "No pending or waiting tasks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機中またはキュー内のタスクはありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无排队或等待中的任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無排隊或等待中的任務"
+          }
+        }
+      }
+    },
     "No relay attempts yet.": {
       "localizations": {
         "ja": {
@@ -7015,28 +7323,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "OnePush 中繼"
-          }
-        }
-      }
-    },
-    "Open": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "開く"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "開啟"
           }
         }
       }
@@ -7675,6 +7961,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "快速切換"
+          }
+        }
+      }
+    },
+    "Quiet-window memory reclaim": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アイドル時間のメモリ解放"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲窗口内存回收"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置視窗記憶體回收"
           }
         }
       }
@@ -11331,28 +11639,6 @@
         }
       }
     },
-    "Top-center / notch-aligned glass HUD that stays compact when idle and expands on errors, task completions, or hover.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ノッチまたは画面上部中央に沿うガラス HUD。通常時はコンパクトで、エラー・完了・ホバー時に展開します。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "贴合刘海或屏幕顶部居中的玻璃灵动岛，平时精简收拢，异常、任务完成或悬停时平滑展开。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "貼合瀏海或螢幕頂部居中的玻璃靈動島，平時精簡收攏，異常、任務完成或懸停時平滑展開。"
-          }
-        }
-      }
-    },
     "Total": {
       "localizations": {
         "ja": {
@@ -12053,50 +12339,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "等待第一幀…"
-          }
-        }
-      }
-    },
-    "Waiting: %lld task": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "待機中: %lld 件のタスク"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待中：%lld 个任务"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "等待中：%lld 個任務"
-          }
-        }
-      }
-    },
-    "Waiting: %lld tasks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "待機中: %lld 件のタスク"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待中：%lld 个任务"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "等待中：%lld 個任務"
           }
         }
       }

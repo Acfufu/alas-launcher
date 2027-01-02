@@ -90,6 +90,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var floatingStatusPillEnabled: Bool
     /// Independent opt-in toggle for the top/notch Dynamic Island HUD.
     public var notchIslandHUDEnabled: Bool
+    /// Allow dwelling over the physical notch to peek L1 summary (default on).
+    public var notchIslandHoverEnabled: Bool
     /// Independent opt-in toggle for the desktop-level glass status widget.
     public var desktopWidgetEnabled: Bool
     /// Persisted 1/2/3/4-pane split workspace configuration.
@@ -127,6 +129,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         terminalForceDarkSurface: Bool = false,
         floatingStatusPillEnabled: Bool = false,
         notchIslandHUDEnabled: Bool = false,
+        notchIslandHoverEnabled: Bool = true,
         desktopWidgetEnabled: Bool = false,
         workspaceLayout: WorkspaceLayoutConfig = .default
     ) {
@@ -161,6 +164,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.terminalForceDarkSurface = terminalForceDarkSurface
         self.floatingStatusPillEnabled = floatingStatusPillEnabled
         self.notchIslandHUDEnabled = notchIslandHUDEnabled
+        self.notchIslandHoverEnabled = notchIslandHoverEnabled
         self.desktopWidgetEnabled = desktopWidgetEnabled
         self.workspaceLayout = workspaceLayout
     }
@@ -205,6 +209,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case terminalForceDarkSurface
         case floatingStatusPillEnabled
         case notchIslandHUDEnabled
+        case notchIslandHoverEnabled
         case desktopWidgetEnabled
         case workspaceLayout
     }
@@ -277,6 +282,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.terminalForceDarkSurface = (try? container.decodeIfPresent(Bool.self, forKey: .terminalForceDarkSurface)) ?? defaults.terminalForceDarkSurface
         self.floatingStatusPillEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .floatingStatusPillEnabled)) ?? defaults.floatingStatusPillEnabled
         self.notchIslandHUDEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .notchIslandHUDEnabled)) ?? defaults.notchIslandHUDEnabled
+        self.notchIslandHoverEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .notchIslandHoverEnabled)) ?? defaults.notchIslandHoverEnabled
         self.desktopWidgetEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .desktopWidgetEnabled)) ?? defaults.desktopWidgetEnabled
         self.workspaceLayout = (try? container.decodeIfPresent(WorkspaceLayoutConfig.self, forKey: .workspaceLayout)) ?? defaults.workspaceLayout
     }

@@ -10,7 +10,8 @@ enum AlasOverlayLevel {
         NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
     }
     static let floatingStatusPill = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
-    static let notchIslandHUD: NSWindow.Level = .statusBar
+    static let notchIslandHUD = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+    static let controlCenterPanel: NSWindow.Level = .statusBar
 }
 
 /// Borderless, non-activating glass NSPanel that never steals keyboard focus
@@ -59,8 +60,9 @@ struct CompanionRootWrapper<Content: View>: View {
     }
 }
 
-/// Shared coordinator managing the lifecycle, Z-Order, appearance sync, and
-/// multi-display clamping of all three independent floating desktop companions.
+/// Shared coordinator managing the lifecycle, Z-Order, appearance sync,
+/// system-transition teardown, and multi-display clamping of all companions
+/// plus the detached L2 Control Center.
 @MainActor
 final class CompanionOverlayCoordinator {
     static let shared = CompanionOverlayCoordinator()
@@ -68,9 +70,15 @@ final class CompanionOverlayCoordinator {
     private weak var model: AppModel?
     private var pillController: FloatingStatusPillController?
     private var islandController: NotchIslandHUDController?
+    private var controlCenterController: IslandControlCenterController?
     private var widgetController: DesktopWidgetController?
+
     private var screenObserver: NSObjectProtocol?
     private var resetObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
+    private var willSleepObserver: NSObjectProtocol?
+    private var didWakeObserver: NSObjectProtocol?
+    private var lockObserver: NSObjectProtocol?
 
     private init() {}
 
@@ -79,7 +87,136 @@ final class CompanionOverlayCoordinator {
         model.onOverlaySettingsChanged = { [weak self] in
             self?.syncWithSettings()
         }
+        installObservers()
+        syncWithSettings()
+    }
 
+    func syncWithSettings() {
+        guard let model else { return }
+        let settings = model.settings
+
+        // 1. Floating Status Pill
+        if settings.floatingStatusPillEnabled {
+            if pillController == nil {
+                pillController = FloatingStatusPillController(model: model)
+            }
+            pillController?.show(appearanceMode: settings.appearanceMode)
+        } else {
+            pillController?.hide()
+        }
+
+        // 2. Notch Dynamic Island HUD (L0/L1) + Detached L2 Control Center
+        if settings.notchIslandHUDEnabled {
+            let island = ensureIslandController(model: model)
+            island.syncSettings()
+            island.show(appearanceMode: settings.appearanceMode)
+            controlCenterController?.updateAppearance(settings.appearanceMode)
+        } else {
+            controlCenterController?.dismiss(animated: false)
+            islandController?.hide()
+        }
+
+        // 3. Desktop Glass Widget
+        if settings.desktopWidgetEnabled {
+            if widgetController == nil {
+                widgetController = DesktopWidgetController(model: model)
+            }
+            widgetController?.show(appearanceMode: settings.appearanceMode)
+        } else {
+            widgetController?.hide()
+        }
+    }
+
+    func syncIslandPersistentActivity() {
+        islandController?.syncPersistentActivity()
+    }
+
+    func postIslandTransient(_ event: IslandTransientEvent) {
+        guard let model, model.settings.notchIslandHUDEnabled else { return }
+        let island = ensureIslandController(model: model)
+        island.postTransient(event)
+    }
+
+    func dismissIslandControlCenter(animated: Bool = true) {
+        controlCenterController?.dismiss(animated: animated)
+    }
+
+    func clampAllToVisibleScreens() {
+        pillController?.clampToScreen()
+        controlCenterController?.dismiss(animated: false)
+        islandController?.handleScreenParametersChanged()
+        widgetController?.clampToScreen()
+    }
+
+    func resetAllPositions() {
+        pillController?.resetPosition()
+        controlCenterController?.dismiss(animated: false)
+        islandController?.handleScreenParametersChanged()
+        widgetController?.resetPosition()
+    }
+
+    func shutdown() {
+        controlCenterController?.dismiss(animated: false)
+        pillController?.hide()
+        islandController?.hide()
+        widgetController?.hide()
+        pillController = nil
+        islandController = nil
+        controlCenterController = nil
+        widgetController = nil
+        removeObservers()
+    }
+
+    /// Clamps `frame` so at least its full rect stays inside the nearest available screen's visible frame.
+    static func clampedFrame(_ frame: NSRect, preferredScreen: NSScreen? = nil) -> NSRect {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return frame }
+        let center = NSPoint(x: frame.midX, y: frame.midY)
+        let targetScreen = preferredScreen
+            ?? screens.first(where: { $0.frame.contains(center) })
+            ?? NSScreen.main
+            ?? screens[0]
+        let visible = targetScreen.visibleFrame.insetBy(dx: 8, dy: 8)
+        var result = frame
+        result.origin.x = min(max(result.origin.x, visible.minX), max(visible.minX, visible.maxX - result.width))
+        result.origin.y = min(max(result.origin.y, visible.minY), max(visible.minY, visible.maxY - result.height))
+        return result
+    }
+
+    // MARK: Internals
+
+    private func ensureIslandController(model: AppModel) -> NotchIslandHUDController {
+        if let islandController { return islandController }
+        let island = NotchIslandHUDController(model: model)
+        island.onOpenControlCenter = { [weak self] notch, screen in
+            self?.presentIslandControlCenter(notch: notch, screen: screen)
+        }
+        islandController = island
+        return island
+    }
+
+    private func ensureControlCenterController(model: AppModel) -> IslandControlCenterController {
+        if let controlCenterController { return controlCenterController }
+        let cc = IslandControlCenterController(model: model)
+        cc.onVisibilityChanged = { [weak self] visible in
+            self?.islandController?.setControlCenterPresented(visible)
+        }
+        controlCenterController = cc
+        return cc
+    }
+
+    private func presentIslandControlCenter(notch: NotchGeometry, screen: NSScreen) {
+        guard let model else { return }
+        let cc = ensureControlCenterController(model: model)
+        cc.show(notch: notch, screen: screen, appearanceMode: model.settings.appearanceMode)
+    }
+
+    private func teardownDynamicSurfaces() {
+        controlCenterController?.dismiss(animated: false)
+        islandController?.resetInteraction()
+    }
+
+    private func installObservers() {
         if screenObserver == nil {
             screenObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification,
@@ -102,63 +239,54 @@ final class CompanionOverlayCoordinator {
                 }
             }
         }
-        syncWithSettings()
-    }
-
-    func syncWithSettings() {
-        guard let model else { return }
-        let settings = model.settings
-
-        // 1. Floating Status Pill
-        if settings.floatingStatusPillEnabled {
-            if pillController == nil {
-                pillController = FloatingStatusPillController(model: model)
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        if spaceObserver == nil {
+            spaceObserver = wsCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.teardownDynamicSurfaces()
+                }
             }
-            pillController?.show(appearanceMode: settings.appearanceMode)
-        } else {
-            pillController?.hide()
         }
-
-        // 2. Notch Dynamic Island HUD
-        if settings.notchIslandHUDEnabled {
-            if islandController == nil {
-                islandController = NotchIslandHUDController(model: model)
+        if willSleepObserver == nil {
+            willSleepObserver = wsCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.teardownDynamicSurfaces()
+                }
             }
-            islandController?.show(appearanceMode: settings.appearanceMode)
-        } else {
-            islandController?.hide()
         }
-
-        // 3. Desktop Glass Widget
-        if settings.desktopWidgetEnabled {
-            if widgetController == nil {
-                widgetController = DesktopWidgetController(model: model)
+        if didWakeObserver == nil {
+            didWakeObserver = wsCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.clampAllToVisibleScreens()
+                }
             }
-            widgetController?.show(appearanceMode: settings.appearanceMode)
-        } else {
-            widgetController?.hide()
+        }
+        if lockObserver == nil {
+            lockObserver = DistributedNotificationCenter.default().addObserver(
+                forName: NSNotification.Name("com.apple.screenIsLocked"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.teardownDynamicSurfaces()
+                }
+            }
         }
     }
 
-    func clampAllToVisibleScreens() {
-        pillController?.clampToScreen()
-        islandController?.repositionForActiveScreen()
-        widgetController?.clampToScreen()
-    }
-
-    func resetAllPositions() {
-        pillController?.resetPosition()
-        islandController?.repositionForActiveScreen()
-        widgetController?.resetPosition()
-    }
-
-    func shutdown() {
-        pillController?.hide()
-        islandController?.hide()
-        widgetController?.hide()
-        pillController = nil
-        islandController = nil
-        widgetController = nil
+    private func removeObservers() {
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
             self.screenObserver = nil
@@ -167,21 +295,22 @@ final class CompanionOverlayCoordinator {
             NotificationCenter.default.removeObserver(resetObserver)
             self.resetObserver = nil
         }
-    }
-
-    /// Clamps `frame` so at least its full rect stays inside the nearest available screen's visible frame.
-    static func clampedFrame(_ frame: NSRect, preferredScreen: NSScreen? = nil) -> NSRect {
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return frame }
-        let center = NSPoint(x: frame.midX, y: frame.midY)
-        let targetScreen = preferredScreen
-            ?? screens.first(where: { $0.frame.contains(center) })
-            ?? NSScreen.main
-            ?? screens[0]
-        let visible = targetScreen.visibleFrame.insetBy(dx: 8, dy: 8)
-        var result = frame
-        result.origin.x = min(max(result.origin.x, visible.minX), max(visible.minX, visible.maxX - result.width))
-        result.origin.y = min(max(result.origin.y, visible.minY), max(visible.minY, visible.maxY - result.height))
-        return result
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        if let spaceObserver {
+            wsCenter.removeObserver(spaceObserver)
+            self.spaceObserver = nil
+        }
+        if let willSleepObserver {
+            wsCenter.removeObserver(willSleepObserver)
+            self.willSleepObserver = nil
+        }
+        if let didWakeObserver {
+            wsCenter.removeObserver(didWakeObserver)
+            self.didWakeObserver = nil
+        }
+        if let lockObserver {
+            DistributedNotificationCenter.default().removeObserver(lockObserver)
+            self.lockObserver = nil
+        }
     }
 }

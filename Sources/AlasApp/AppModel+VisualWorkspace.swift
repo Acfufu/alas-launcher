@@ -233,7 +233,11 @@ extension AppModel {
         title: String,
         subtitle: String,
         tone: AlasSemanticTone,
-        symbol: String
+        symbol: String,
+        kind: IslandTransientKind = .lifecycle,
+        dedupeKey: String? = nil,
+        instanceName: String? = nil,
+        opensLogs: Bool = false
     ) {
         let event = IslandBannerEvent(
             title: title,
@@ -242,11 +246,37 @@ extension AppModel {
             symbol: symbol
         )
         activeIslandEvent = event
+        let islandTone: IslandTone = {
+            switch tone {
+            case .neutral: return .neutral
+            case .accent: return .accent
+            case .info: return .info
+            case .success: return .success
+            case .warning: return .warning
+            case .destructive: return .destructive
+            }
+        }()
+        let transient = IslandTransientEvent(
+            id: event.id,
+            dedupeKey: dedupeKey ?? "\(kind.rawValue):\(title)",
+            kind: kind,
+            title: title,
+            subtitle: subtitle,
+            symbol: symbol,
+            tone: islandTone,
+            instanceName: instanceName,
+            opensLogs: opensLogs
+        )
+        CompanionOverlayCoordinator.shared.postIslandTransient(transient)
         islandEventClearTask?.cancel()
         islandEventClearTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(kind.defaultDuration))
             guard !Task.isCancelled, let self, self.activeIslandEvent?.id == event.id else { return }
             self.activeIslandEvent = nil
         }
+    }
+
+    func syncIslandPersistentActivity() {
+        CompanionOverlayCoordinator.shared.syncIslandPersistentActivity()
     }
 }

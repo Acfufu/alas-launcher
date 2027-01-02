@@ -34,6 +34,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(prod.terminalForceDarkSurface)
         XCTAssertFalse(prod.floatingStatusPillEnabled)
         XCTAssertFalse(prod.notchIslandHUDEnabled)
+        XCTAssertTrue(prod.notchIslandHoverEnabled)
         XCTAssertFalse(prod.desktopWidgetEnabled)
         XCTAssertEqual(prod.workspaceLayout, .default)
 
@@ -135,7 +136,8 @@ final class AppSettingsTests: XCTestCase {
             "notifyOnepush", "shellLogLevel", "useDevResources", "devResourcesPath",
             "appearanceMode", "backgroundMaterial", "glassTranslucency", "rimGlintEnabled",
             "terminalTranslucentBackground", "terminalForceDarkSurface",
-            "floatingStatusPillEnabled", "notchIslandHUDEnabled", "desktopWidgetEnabled",
+            "floatingStatusPillEnabled", "notchIslandHUDEnabled", "notchIslandHoverEnabled",
+            "desktopWidgetEnabled",
             "workspaceLayout",
         ]
         XCTAssertEqual(Set(object.keys), expectedKeys)
@@ -224,11 +226,12 @@ final class AppSettingsTests: XCTestCase {
 
         // Wrong-typed developer fields fall back to defaults too.
         let badTypes = AppSettingsStore(fileURL: workspace.path("state/bad-types.json"), profile: .dev)
-        try writeFile(badTypes.fileURL, "{\"useDevResources\": \"yes\", \"devResourcesPath\": 42}")
+        try writeFile(badTypes.fileURL, "{\"useDevResources\": \"yes\", \"devResourcesPath\": 42, \"notchIslandHoverEnabled\": \"nope\"}")
         let badResult = badTypes.loadResult()
         XCTAssertFalse(badResult.recoveredFromCorruption)
         XCTAssertFalse(badResult.settings.useDevResources)
         XCTAssertNil(badResult.settings.devResourcesPath)
+        XCTAssertTrue(badResult.settings.notchIslandHoverEnabled)
 
         // Same partial file on the prod profile gets port 22267.
         let prodStore = AppSettingsStore(fileURL: workspace.path("state/prod-settings.json"), profile: .prod)

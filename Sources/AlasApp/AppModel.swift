@@ -810,6 +810,7 @@ final class AppModel {
             || updated.rimGlintEnabled != previous.rimGlintEnabled
             || updated.floatingStatusPillEnabled != previous.floatingStatusPillEnabled
             || updated.notchIslandHUDEnabled != previous.notchIslandHUDEnabled
+            || updated.notchIslandHoverEnabled != previous.notchIslandHoverEnabled
             || updated.desktopWidgetEnabled != previous.desktopWidgetEnabled {
             onOverlaySettingsChanged?()
         }
@@ -943,11 +944,16 @@ final class AppModel {
                 title: String(localized: LocalizedStringResource("Instance error (\(name))", locale: appLocale)),
                 subtitle: event.runningFunc ?? String(localized: LocalizedStringResource("Check Log Terminal", locale: appLocale)),
                 tone: .destructive,
-                symbol: "exclamationmark.triangle.fill"
+                symbol: "exclamationmark.triangle.fill",
+                kind: .error,
+                dedupeKey: "instance-error:\(name)",
+                instanceName: name,
+                opensLogs: true
             )
         }
         if name == selectedInstance {
             scheduler = updatedSnapshot
+            syncIslandPersistentActivity()
             Task { [weak self] in
                 await self?.observeStatusEventForNotifications(
                     state: state,
@@ -978,12 +984,17 @@ final class AppModel {
         if name == selectedInstance {
             let previousTask = scheduler?.current?.command
             scheduler = resolved
+            syncIslandPersistentActivity()
             if let prev = previousTask, prev != resolved.current?.command, resolved.current == nil {
                 postIslandEvent(
                     title: localizedTaskName(prev),
                     subtitle: String(localized: LocalizedStringResource("Task completed (\(name))", locale: appLocale)),
                     tone: .success,
-                    symbol: "checkmark.circle.fill"
+                    symbol: "checkmark.circle.fill",
+                    kind: .taskCompleted,
+                    dedupeKey: "task-done:\(name):\(prev)",
+                    instanceName: name,
+                    opensLogs: false
                 )
             }
             Task { [weak self] in
@@ -1071,6 +1082,7 @@ final class AppModel {
             scheduler = resolved
             schedulerByInstance[resolved.name] = resolved
             schedulerError = nil
+            syncIslandPersistentActivity()
             if let index = instances.firstIndex(where: { $0.name == resolved.name }) {
                 let old = instances[index]
                 instances[index] = InstanceSummary(
@@ -1121,6 +1133,7 @@ final class AppModel {
         guard name != selectedInstance else { return }
         selectedInstance = name
         scheduler = schedulerByInstance[name]
+        syncIslandPersistentActivity()
         schedulerError = nil
         schema = nil
         schemaError = nil
@@ -1142,6 +1155,7 @@ final class AppModel {
     func refreshActivity() {
         let busy = phase.isBusy || isBridgeRunning || instances.contains { $0.alive }
         napGuard.update(active: busy)
+        syncIslandPersistentActivity()
     }
 
     // MARK: Scheduler / tool actions

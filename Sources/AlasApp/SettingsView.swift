@@ -574,7 +574,7 @@ struct SettingsView: View {
                 AlasSoftSeparator().padding(.vertical, 6)
                 SettingsControlRow(
                     "Notch Dynamic Island HUD",
-                    subtitle: "Top-center / notch-aligned glass HUD that stays compact when idle and expands on errors, task completions, or hover."
+                    subtitle: "Built-in MacBook notch HUD that stays invisible when idle, extends ears on activity, peeks on hover, and opens a detached Control Center on click."
                 ) {
                     Toggle("", isOn: Binding(
                         get: { model.settings.notchIslandHUDEnabled },
@@ -582,6 +582,20 @@ struct SettingsView: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                }
+                if model.settings.notchIslandHUDEnabled {
+                    AlasSoftSeparator().padding(.vertical, 6)
+                    SettingsControlRow(
+                        "Expand on notch hover",
+                        subtitle: "Dwell 0.20s over the built-in MacBook notch to peek status. When off, click the notch or wait for alerts."
+                    ) {
+                        Toggle("", isOn: Binding(
+                            get: { model.settings.notchIslandHoverEnabled },
+                            set: { newValue in model.updateSettings { $0.notchIslandHoverEnabled = newValue } }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                    }
                 }
                 AlasSoftSeparator().padding(.vertical, 6)
                 SettingsControlRow(
