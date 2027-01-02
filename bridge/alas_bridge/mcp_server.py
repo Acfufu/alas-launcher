@@ -70,7 +70,7 @@ from pathlib import Path
 from typing import Any
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "alas-launcher-control", "version": "0.2.1"}
+SERVER_INFO = {"name": "alas-launcher-control", "version": "0.2.2"}
 API_PREFIX = "/api/v1"
 DEFAULT_RUNTIME_JSON = Path.home() / "Library/Application Support/Alas/state/runtime.json"
 DEFAULT_PORT = 22267
