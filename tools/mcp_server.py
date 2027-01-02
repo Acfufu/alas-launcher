@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "alas-launcher-control", "version": "0.1.2"}
+SERVER_INFO = {"name": "alas-launcher-control", "version": "0.2.0"}
 
 
 def http_json(port: int, method: str, path: str, body: dict | None = None) -> tuple[int, object]:
