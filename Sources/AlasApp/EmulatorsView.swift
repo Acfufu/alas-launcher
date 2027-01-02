@@ -4,6 +4,7 @@ import AlasCore
 
 struct EmulatorsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
 
     private var snapshot: FleetSnapshot? { model.fleetSnapshot }
@@ -11,8 +12,7 @@ struct EmulatorsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
+            VStack(alignment: .leading, spacing: AlasSpacing.inset) {
                 tierBanner
                 if let snapshot {
                     if snapshot.maaendPresent { maaendBanner }
@@ -21,14 +21,16 @@ struct EmulatorsView: View {
                 } else {
                     loadingCard
                 }
-                if let error = model.fleetActionError { errorBanner(error) }
+                if let error = model.fleetActionError {
+                    AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: error)
+                }
                 if let event = model.lastFleetEvent { lastEventCard(event) }
             }
-            .padding(20)
-            .frame(maxWidth: 1280, alignment: .leading)
+            .padding(AlasSpacing.section)
+            .frame(maxWidth: 1320, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .task {
             await model.refreshFleet()
             if model.selfHealActive != (tier == .selfheal) {
@@ -36,77 +38,54 @@ struct EmulatorsView: View {
             }
         }
         .onDisappear {
-            model.stopScreenPreview()
-        }
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Emulators")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Android emulator fleet — read-only monitoring, manual control and gated self-heal")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            HStack(spacing: 8) {
-                if let snapshot {
-                    chip("Tier \(snapshot.tier.rawValue)")
-                    chip(snapshot.maaendPresent ? "MaaEnd running" : "MaaEnd absent")
-                }
-                Button {
-                    Task { await model.refreshFleet() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.glass)
-                .help("Rescan emulator processes and adb state (read-only)")
+            if !model.workspaceSplitMode.isSplit {
+                model.stopScreenPreview()
             }
         }
-    }
-
-    private func chip(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.primary.opacity(0.07), in: Capsule())
     }
 
     // MARK: Banners
 
     private var tierBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: tierIcon)
-                .foregroundStyle(
-                    tier == .readonly
-                        ? Color.secondary
-                        : (tier == .selfheal ? Color.green : Color.accentColor)
-                )
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tierTitle)
-                    .font(.callout.weight(.medium))
-                Text(tierDetail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if tier == .selfheal {
-                Label(
-                    model.selfHealActive ? "Self-heal poller active" : "Self-heal idle",
-                    systemImage: "heart.text.square"
-                )
-                .font(.caption)
-                .foregroundStyle(model.selfHealActive ? .green : .secondary)
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: tierIcon)
+                    .foregroundStyle(
+                        tier == .readonly
+                            ? theme.secondaryText
+                            : (tier == .selfheal ? theme.semanticText(.success) : Color.accentColor)
+                    )
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tierTitle)
+                        .font(.callout.weight(.semibold))
+                    Text(tierDetail)
+                        .font(.caption)
+                        .foregroundStyle(theme.secondaryText)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    if let snapshot {
+                        AlasStatusBadge(
+                            snapshot.maaendPresent
+                                ? String(localized: LocalizedStringResource("MaaEnd running", locale: locale))
+                                : String(localized: LocalizedStringResource("MaaEnd absent", locale: locale)),
+                            tone: snapshot.maaendPresent ? .warning : .neutral,
+                            showDot: true
+                        )
+                    }
+                    if tier == .selfheal {
+                        AlasStatusBadge(
+                            model.selfHealActive
+                                ? String(localized: LocalizedStringResource("Self-heal poller active", locale: locale))
+                                : String(localized: LocalizedStringResource("Self-heal idle", locale: locale)),
+                            tone: model.selfHealActive ? .success : .neutral,
+                            symbol: "heart.text.square"
+                        )
+                    }
+                }
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var tierIcon: String {
@@ -128,51 +107,57 @@ struct EmulatorsView: View {
     private var tierDetail: String {
         switch tier {
         case .readonly:
-            return String(localized: LocalizedStringResource("Start, stop and mode switch are disabled. Change the tier in Settings → Emulators.",
+            return String(localized: LocalizedStringResource(
+                "Start, stop and mode switch are disabled. Change the tier in Settings → Emulators.",
                 locale: locale
             ))
         case .manual:
-            return String(localized: LocalizedStringResource("Manual start/stop is allowed; the MaaEnd mutex blocks starts while MaaEnd is running.",
+            return String(localized: LocalizedStringResource(
+                "Manual start/stop is allowed; the MaaEnd mutex blocks starts while MaaEnd is running.",
                 locale: locale
             ))
         case .selfheal:
-            return String(localized: LocalizedStringResource("Crashed AVDs auto-revive after 300s minimum uptime; crash loops halt for manual start.",
+            return String(localized: LocalizedStringResource(
+                "Crashed AVDs auto-revive after 300s minimum uptime; crash loops halt for manual start.",
                 locale: locale
             ))
         }
     }
 
     private var maaendBanner: some View {
-        Label(
-            "MaaEnd is running — starts of non-exempt AVDs are blocked (maaend-mutex). Only Endfield is exempt.",
-            systemImage: "exclamationmark.triangle.fill"
+        AlasAlertBanner(
+            symbol: "exclamationmark.triangle.fill",
+            tone: .warning,
+            message: String(localized: LocalizedStringResource(
+                "MaaEnd is running — starts of non-exempt AVDs are blocked (maaend-mutex). Only Endfield is exempt.",
+                locale: locale
+            ))
         )
-        .font(.callout)
-        .foregroundStyle(.orange)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
     }
 
     // MARK: Summary
 
     private func fleetSummary(_ snapshot: FleetSnapshot) -> some View {
-        HStack(spacing: 10) {
-            infoChip("AVDs", "\(snapshot.avds.count)")
-            infoChip("Running", "\(snapshot.avds.filter(\.running).count)")
-            infoChip(
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 135), spacing: 10, alignment: .leading)],
+            alignment: .leading,
+            spacing: 10
+        ) {
+            summaryChip("AVDs", "\(snapshot.avds.count)")
+            summaryChip("Running", "\(snapshot.avds.filter(\.running).count)")
+            summaryChip(
                 "Default",
                 snapshot.defaultHeadless
                     ? String(localized: LocalizedStringResource("headless", locale: locale))
                     : String(localized: LocalizedStringResource("windowed", locale: locale))
             )
-            infoChip(
+            summaryChip(
                 "Quick switch",
                 snapshot.quickSwitch
                     ? String(localized: LocalizedStringResource("on", locale: locale))
                     : String(localized: LocalizedStringResource("off", locale: locale))
             )
-            infoChip(
+            summaryChip(
                 "Self-heal",
                 snapshot.tier == .selfheal
                     ? (model.selfHealActive
@@ -180,29 +165,27 @@ struct EmulatorsView: View {
                         : String(localized: LocalizedStringResource("idle", locale: locale)))
                     : String(localized: LocalizedStringResource("off", locale: locale))
             )
-            Spacer()
         }
     }
 
-    private func infoChip(_ title: LocalizedStringKey, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).textCase(.uppercase)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.callout.weight(.medium))
-                .monospacedDigit()
+    private func summaryChip(_ title: LocalizedStringKey, _ value: String) -> some View {
+        AlasOpticalCard(cornerRadius: AlasRadius.nestedCard, padding: 10, enablesRimGlint: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).textCase(.uppercase)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(theme.secondaryText)
+                Text(value)
+                    .font(.callout.weight(.semibold))
+                    .monospacedDigit()
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: AVD cards
 
     private func avdGrid(_ avds: [AvdStatus]) -> some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 420), spacing: 14, alignment: .top)],
+            columns: [GridItem(.adaptive(minimum: 380), spacing: 14, alignment: .top)],
             alignment: .leading,
             spacing: 14
         ) {
@@ -213,120 +196,129 @@ struct EmulatorsView: View {
     }
 
     private func avdCard(_ avd: AvdStatus) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle()
-                    .fill(avd.running ? Color.green : Color.secondary.opacity(0.4))
-                    .frame(width: 9, height: 9)
-                Text(avd.name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                Spacer()
-                Text(avd.running ? "Running" : "Stopped")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        (avd.running ? Color.green : Color.secondary).opacity(0.14),
-                        in: Capsule()
+        AlasOpticalCard(
+            cornerRadius: AlasRadius.card,
+            padding: 16,
+            isFocused: isPreviewing(avd)
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 8) {
+                    Circle()
+                        .fill(avd.running ? theme.semanticDot(.success) : theme.semanticDot(.neutral))
+                        .frame(width: 9, height: 9)
+                    Text(avd.name)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer()
+                    AlasStatusBadge(
+                        avd.running
+                            ? String(localized: LocalizedStringResource("Running", locale: locale))
+                            : String(localized: LocalizedStringResource("Stopped", locale: locale)),
+                        tone: avd.running ? .success : .neutral,
+                        showDot: true
                     )
-            }
-
-            HStack(alignment: .top, spacing: 16) {
-                statusField(
-                    "Mode",
-                    avd.running
-                        ? avdModeText(avd.mode, locale: locale)
-                        : "—"
-                )
-                statusField("Port", avd.effectivePort.map(String.init) ?? "—")
-                statusField("PID", avd.pid.map(String.init) ?? "—")
-                statusField("Serial", avd.serial ?? "—", truncate: true)
-            }
-
-            if let blocked = avd.blockedReason {
-                Label(blockReasonText(blocked, locale: locale), systemImage: "lock.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 8) {
-                Button {
-                    Task { await model.startEmulator(avd: avd.name, headless: false) }
-                } label: {
-                    Label("Windowed", systemImage: "macwindow")
                 }
-                .buttonStyle(.glass)
-                .disabled(!canStart(avd))
-                .help("Launch \(avd.name) with a window")
 
-                Button {
-                    Task { await model.startEmulator(avd: avd.name, headless: true) }
-                } label: {
-                    Label("Headless", systemImage: "terminal")
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 84), spacing: 12, alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    statusField("Mode", avd.running ? avdModeText(avd.mode, locale: locale) : "—")
+                    statusField("Port", avd.effectivePort.map(String.init) ?? "—")
+                    statusField("PID", avd.pid.map(String.init) ?? "—")
+                    statusField("Serial", avd.serial ?? "—", truncate: true)
                 }
-                .buttonStyle(.glass)
-                .disabled(!canStart(avd))
-                .help("Launch \(avd.name) with -no-window -feature GuestAngle")
 
-                Button(role: .destructive) {
-                    Task { await model.stopEmulator(avd: avd.name) }
-                } label: {
-                    Label("Stop", systemImage: "stop.fill")
+                if let blocked = avd.blockedReason {
+                    Label(blockReasonText(blocked, locale: locale), systemImage: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(theme.semanticText(.warning))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.glass)
-                .disabled(!canStop(avd))
-                .help("Graceful stop via adb emu kill")
 
-                if avd.running {
-                    Button {
-                        Task {
-                            await model.switchEmulatorMode(avd: avd.name, to: avd.mode != .headless)
+                AlasSoftSeparator()
+
+                HStack(spacing: 8) {
+                    AlasGlassControlGroup(spacing: 6) {
+                        if avd.running {
+                            Button(role: .destructive) {
+                                Task { await model.stopEmulator(avd: avd.name) }
+                            } label: {
+                                Label("Stop", systemImage: "stop.fill")
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .disabled(!canStop(avd))
+                            .help("Graceful stop via adb emu kill")
+
+                            Button {
+                                Task {
+                                    await model.switchEmulatorMode(avd: avd.name, to: avd.mode != .headless)
+                                }
+                            } label: {
+                                Label(
+                                    avd.mode == .headless ? "To windowed" : "To headless",
+                                    systemImage: "arrow.left.arrow.right"
+                                )
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .disabled(!canSwitch(avd))
+                            .help(switchHelp(avd, locale: locale))
+
+                            Button {
+                                Task { await model.toggleScreenPreview(for: avd) }
+                            } label: {
+                                Label {
+                                    Text(isPreviewing(avd)
+                                        ? String(localized: LocalizedStringResource("Hide Preview", locale: locale))
+                                        : String(localized: LocalizedStringResource("Preview", locale: locale)))
+                                } icon: {
+                                    Image(systemName: isPreviewing(avd) ? "eye.slash" : "play.rectangle")
+                                }
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .help(previewHelp(isPreviewing: isPreviewing(avd)))
+                        } else {
+                            Button {
+                                Task { await model.startEmulator(avd: avd.name, headless: false) }
+                            } label: {
+                                Label("Windowed", systemImage: "macwindow")
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .disabled(!canStart(avd))
+                            .help("Launch \(avd.name) with a window")
+
+                            Button {
+                                Task { await model.startEmulator(avd: avd.name, headless: true) }
+                            } label: {
+                                Label("Headless", systemImage: "terminal")
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .disabled(!canStart(avd))
+                            .help("Launch \(avd.name) with -no-window -feature GuestAngle")
                         }
-                    } label: {
-                        Label(
-                            avd.mode == .headless ? "To windowed" : "To headless",
-                            systemImage: "arrow.left.arrow.right"
-                        )
                     }
-                    .buttonStyle(.glass)
-                    .disabled(!canSwitch(avd))
-                    .help(switchHelp(avd, locale: locale))
-                }
 
-                Button {
-                    Task { await model.toggleScreenPreview(for: avd) }
-                } label: {
-                    Label {
-                        Text(isPreviewing(avd)
-                            ? String(localized: LocalizedStringResource("Hide Preview", locale: locale))
-                            : String(localized: LocalizedStringResource("Preview", locale: locale)))
-                    } icon: {
-                        Image(systemName: "play.rectangle")
+                    Spacer(minLength: 0)
+
+                    if model.fleetActionInFlight == avd.name {
+                        ProgressView().controlSize(.small)
                     }
                 }
-                .buttonStyle(.glass)
-                .disabled(!avd.running)
-                .help(previewHelp(isPreviewing: isPreviewing(avd)))
 
-                Spacer(minLength: 0)
-
-                if model.fleetActionInFlight == avd.name {
-                    ProgressView().controlSize(.small)
+                if isPreviewing(avd) {
+                    previewPanel
                 }
-            }
-
-            if isPreviewing(avd) {
-                previewPanel
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
-    // MARK: Screen preview
+    // MARK: Screen preview (crisp pure-dark concentric canvas)
 
     private static let previewTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -347,10 +339,12 @@ struct EmulatorsView: View {
 
     private var previewPanel: some View {
         let state = model.screenCaptureState
+        let innerRadius = AlasRadius.concentric(outer: AlasRadius.card, inset: 4)
+        let canvasShape = RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.black)
+                canvasShape
+                    .fill(Color(.sRGB, red: 0.043, green: 0.051, blue: 0.067, opacity: 1.0))
                 if let frame = state.frame, let image = NSImage(data: frame) {
                     Image(nsImage: image)
                         .resizable()
@@ -366,7 +360,10 @@ struct EmulatorsView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: 220)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(canvasShape)
+            .overlay {
+                canvasShape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+            }
 
             previewFooter(state)
         }
@@ -376,41 +373,39 @@ struct EmulatorsView: View {
     private func previewFooter(_ state: ScreenCaptureState) -> some View {
         HStack(spacing: 8) {
             if state.isStale, let error = state.error {
-                Text("Stale")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.15), in: Capsule())
+                AlasStatusBadge(
+                    String(localized: LocalizedStringResource("Stale", locale: locale)),
+                    tone: .warning
+                )
                 if let last = state.lastFrameAt {
                     Text(Self.lastFrameText(last, locale: locale))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.secondaryText)
                 }
                 Text(captureFailureText(error))
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.semanticText(.warning))
             } else if let error = state.error {
                 Text(captureFailureText(error))
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.semanticText(.warning))
             } else if let last = state.lastFrameAt {
                 Text(Self.updatedText(last, locale: locale))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.secondaryText)
             } else if state.serial == nil {
                 Text("Waiting for adb serial…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.secondaryText)
             } else {
                 Text("Waiting for first frame…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.secondaryText)
             }
             Spacer(minLength: 0)
             Text("1 fps · read-only")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(theme.tertiaryText)
         }
     }
 
@@ -445,7 +440,7 @@ struct EmulatorsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).textCase(.uppercase)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             Text(value)
                 .font(.callout.monospacedDigit())
                 .lineLimit(1)
@@ -503,56 +498,44 @@ struct EmulatorsView: View {
         }
     }
 
-    // MARK: Empty / loading / error
+    // MARK: Empty / loading / incident
 
     private var emptyCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "display.trianglebadge.exclamationmark")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-            Text("No AVDs found")
-                .font(.headline)
-            Text("No emulator AVDs were discovered under ~/.android/avd.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 36) {
+            VStack(spacing: 8) {
+                Image(systemName: "display.trianglebadge.exclamationmark")
+                    .font(.largeTitle)
+                    .foregroundStyle(theme.secondaryText)
+                Text("No AVDs found")
+                    .font(.headline)
+                Text("No emulator AVDs were discovered under ~/.android/avd.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .padding(36)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
     private var loadingCard: some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
-            Text("Scanning emulator processes…")
-                .foregroundStyle(.secondary)
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 20) {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Scanning emulator processes…")
+                    .foregroundStyle(theme.secondaryText)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
-            .foregroundStyle(.red)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-            .textSelection(.enabled)
     }
 
     private func lastEventCard(_ event: EmuEvent) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bell.badge")
-                .foregroundStyle(.secondary)
-            Text("Last incident: \(event.avd) — \(event.incident.asStr)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
+        AlasNestedSurface(cornerRadius: AlasRadius.nestedCard, padding: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "bell.badge")
+                    .foregroundStyle(theme.secondaryText)
+                Text("Last incident: \(event.avd) — \(event.incident.asStr)")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+                Spacer()
+            }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
     }
 }

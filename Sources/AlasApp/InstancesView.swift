@@ -17,6 +17,7 @@ private struct RenameDraft: Identifiable {
 
 struct InstancesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
 
     @State private var showCreate = false
@@ -35,18 +36,17 @@ struct InstancesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
+            VStack(alignment: .leading, spacing: AlasSpacing.inset) {
                 if let message = statusMessage ?? model.instancesActionMessage {
-                    infoBanner(message)
+                    AlasAlertBanner(symbol: "checkmark.circle.fill", tone: .success, message: message)
                 }
                 if let error = model.instancesError {
-                    errorBanner(error)
+                    AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: error)
                 }
                 if model.instances.isEmpty {
                     emptyCard
                 } else {
-                    VStack(spacing: 12) {
+                    VStack(spacing: AlasSpacing.related) {
                         ForEach(model.instances, id: \.name) { instance in
                             instanceRow(instance)
                         }
@@ -54,13 +54,20 @@ struct InstancesView: View {
                 }
                 hintCard
             }
-            .padding(20)
-            .frame(maxWidth: 1100, alignment: .leading)
+            .padding(AlasSpacing.section)
+            .frame(maxWidth: 1120, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .task {
             await model.refreshInstances()
+            consumePendingToolbarRequests()
+        }
+        .onChange(of: model.requestCreateInstanceSheet) { _, pending in
+            if pending { consumePendingToolbarRequests() }
+        }
+        .onChange(of: model.requestImportInstancePanel) { _, pending in
+            if pending { consumePendingToolbarRequests() }
         }
         .sheet(isPresented: $showCreate) {
             createSheet
@@ -97,54 +104,16 @@ struct InstancesView: View {
         }
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Instances")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Create, rename, delete, import and export instance configs tracked by the bridge")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            HStack(spacing: 8) {
-                if model.instancesBusy {
-                    ProgressView().controlSize(.small)
-                }
-                Button {
-                    Task {
-                        await model.refreshInstances()
-                        if let error = model.schedulerError {
-                            model.instancesError = error
-                        }
-                    }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.glass)
-                .help("Reload the instance list from the bridge")
-
-                Button {
-                    openImportPanel()
-                } label: {
-                    Label("Import…", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(.glass)
-                .disabled(!model.isBridgeRunning)
-                .help("Import a config JSON exported from another install")
-
-                Button {
-                    createName = ""
-                    createError = nil
-                    showCreate = true
-                } label: {
-                    Label("New Instance", systemImage: "plus")
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(!model.isBridgeRunning)
-            }
+    private func consumePendingToolbarRequests() {
+        if model.requestCreateInstanceSheet {
+            model.requestCreateInstanceSheet = false
+            createName = ""
+            createError = nil
+            showCreate = true
+        }
+        if model.requestImportInstancePanel {
+            model.requestImportInstancePanel = false
+            openImportPanel()
         }
     }
 
@@ -153,99 +122,110 @@ struct InstancesView: View {
     private func instanceRow(_ instance: InstanceSummary) -> some View {
         let isSelected = instance.name == model.selectedInstance
         let isProtected = InstanceNameValidator.isProtected(instance.name)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle()
-                    .fill(instance.alive ? Color.green : stateColor(instance.state).opacity(0.55))
-                    .frame(width: 9, height: 9)
-                Text(instance.name)
-                    .font(.title3.weight(.semibold))
-                if isSelected {
-                    badge("Selected", tint: .accentColor)
-                }
-                if isProtected {
-                    badge("Protected", tint: .orange)
-                }
-                if let mod = instance.mod, !mod.isEmpty {
-                    badge("mod: \(mod)", tint: .secondary)
-                }
-                Spacer()
-                Text(stateLabel(instance.state))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(stateColor(instance.state))
-            }
-
-            HStack(alignment: .top, spacing: 18) {
-                field(
-                    "Alive",
-                    instance.alive
-                        ? String(localized: LocalizedStringResource("yes", locale: locale))
-                        : String(localized: LocalizedStringResource("no", locale: locale))
-                )
-                field("Running func", instance.runningFunc ?? "—")
-                field("PID", instance.pid.map(String.init) ?? "—")
-                field("Modified", instance.modified ?? "—", truncate: true)
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 8) {
-                Button {
-                    model.selectedInstance = instance.name
-                    model.instancesActionMessage = String(localized: LocalizedStringResource("Selected instance \(instance.name)", locale: locale))
-                } label: {
-                    Label("Use", systemImage: "checkmark.circle")
-                }
-                .buttonStyle(.glass)
-                .disabled(isSelected)
-
-                Button {
-                    renameName = instance.name
-                    renameError = nil
-                    renameTarget = RenameDraft(target: instance)
-                } label: {
-                    Label("Rename", systemImage: "pencil")
-                }
-                .buttonStyle(.glass)
-                .disabled(isProtected || model.instancesBusy)
-
-                Button {
-                    Task {
-                        statusMessage = await model.exportInstance(instance.name)
+        let stateTone = AlasStatusFormat.stateTone(instance.state)
+        return AlasOpticalCard(
+            cornerRadius: AlasRadius.card,
+            padding: 16,
+            isFocused: isSelected
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 10) {
+                    Circle()
+                        .fill(instance.alive ? theme.semanticDot(.success) : theme.semanticDot(stateTone))
+                        .frame(width: 9, height: 9)
+                    Text(instance.name)
+                        .font(.title3.weight(.semibold))
+                    if isSelected {
+                        AlasStatusBadge(
+                            String(localized: LocalizedStringResource("Selected", locale: locale)),
+                            tone: .accent
+                        )
                     }
-                } label: {
-                    Label("Export…", systemImage: "square.and.arrow.up")
+                    if isProtected {
+                        AlasStatusBadge(
+                            String(localized: LocalizedStringResource("Protected", locale: locale)),
+                            tone: .warning,
+                            symbol: "lock.fill"
+                        )
+                    }
+                    if let mod = instance.mod, !mod.isEmpty {
+                        AlasStatusBadge("mod: \(mod)", tone: .neutral)
+                    }
+                    Spacer()
+                    AlasStatusBadge(
+                        AlasStatusFormat.stateLabel(instance.state, locale: locale),
+                        tone: stateTone,
+                        showDot: true
+                    )
                 }
-                .buttonStyle(.glass)
-                .disabled(!model.isBridgeRunning || model.instancesBusy)
 
-                Button(role: .destructive) {
-                    deleteTarget = instance
-                } label: {
-                    Label("Delete", systemImage: "trash")
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 130), spacing: 14, alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    field(
+                        "Alive",
+                        instance.alive
+                            ? String(localized: LocalizedStringResource("yes", locale: locale))
+                            : String(localized: LocalizedStringResource("no", locale: locale))
+                    )
+                    field("Running func", instance.runningFunc ?? "—")
+                    field("PID", instance.pid.map(String.init) ?? "—")
+                    field("Modified", instance.modified ?? "—", truncate: true)
                 }
-                .buttonStyle(.glass)
-                .disabled(isProtected || model.instancesBusy)
-                .help(isProtected ? "template is hard-protected and cannot be deleted" : "Delete this instance")
 
-                Spacer(minLength: 0)
+                AlasSoftSeparator()
+
+                HStack(spacing: 8) {
+                    AlasGlassControlGroup(spacing: 6) {
+                        Button {
+                            model.selectInstance(instance.name)
+                            model.instancesActionMessage = String(localized: LocalizedStringResource("Selected instance \(instance.name)", locale: locale))
+                        } label: {
+                            Label("Use", systemImage: "checkmark.circle")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(isSelected)
+
+                        Button {
+                            renameName = instance.name
+                            renameError = nil
+                            renameTarget = RenameDraft(target: instance)
+                        } label: {
+                            Label("Rename", systemImage: "pencil")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(isProtected || model.instancesBusy)
+
+                        Button {
+                            Task {
+                                statusMessage = await model.exportInstance(instance.name)
+                            }
+                        } label: {
+                            Label("Export…", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!model.isBridgeRunning || model.instancesBusy)
+
+                        Button(role: .destructive) {
+                            deleteTarget = instance
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(isProtected || model.instancesBusy)
+                        .help(isProtected ? "template is hard-protected and cannot be deleted" : "Delete this instance")
+                    }
+
+                    Spacer(minLength: 0)
+                }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.45) : Color.clear, lineWidth: 1.5)
-        )
-    }
-
-    private func badge(_ text: LocalizedStringKey, tint: Color) -> some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(tint.opacity(0.14), in: Capsule())
-            .foregroundStyle(tint)
     }
 
     private func field(_ title: LocalizedStringKey, _ value: String, truncate: Bool = false) -> some View {
@@ -253,7 +233,7 @@ struct InstancesView: View {
             Text(title)
                 .textCase(.uppercase)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             Text(value)
                 .font(.callout.monospacedDigit())
                 .lineLimit(1)
@@ -272,22 +252,22 @@ struct InstancesView: View {
                 .font(.title2.weight(.semibold))
             Text("Creates config/\(trimmed.isEmpty ? "<name>" : trimmed).json from the template config.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             TextField("Instance name", text: $createName)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { submitCreate() }
             if !trimmed.isEmpty, let validation {
                 Label(localizedInstanceNameIssue(validation, locale: locale), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.semanticText(.warning))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(localizedInstanceNameHint(locale: locale))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if let createError {
-                errorBanner(createError)
+                AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: createError)
             }
             HStack {
                 Spacer()
@@ -301,7 +281,7 @@ struct InstancesView: View {
         }
         .padding(22)
         .frame(width: 460)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AlasBackdropView(isFloatingSurface: true))
     }
 
     private func submitCreate() {
@@ -330,22 +310,22 @@ struct InstancesView: View {
                 .font(.title2.weight(.semibold))
             Text("The engine is stopped and bookkeeping under the old name is dropped.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             TextField("New name", text: $renameName)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { submitRename(target) }
             if !trimmed.isEmpty, let validation {
                 Label(localizedInstanceNameIssue(validation, locale: locale), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.semanticText(.warning))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(localizedInstanceNameHint(locale: locale))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if let renameError {
-                errorBanner(renameError)
+                AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: renameError)
             }
             HStack {
                 Spacer()
@@ -362,7 +342,7 @@ struct InstancesView: View {
         }
         .padding(22)
         .frame(width: 460)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AlasBackdropView(isFloatingSurface: true))
     }
 
     private func submitRename(_ target: InstanceSummary) {
@@ -391,26 +371,26 @@ struct InstancesView: View {
                 .font(.title2.weight(.semibold))
             Text("Source: \(draft.sourceURL.lastPathComponent) (\(draft.config.count) top-level keys)")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             TextField("Target instance name", text: $importTargetName)
                 .textFieldStyle(.roundedBorder)
             if !trimmed.isEmpty, let validation {
                 Label(localizedInstanceNameIssue(validation, locale: locale), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.semanticText(.warning))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(localizedInstanceNameHint(locale: locale))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Overwrite existing instance config", isOn: $importOverwrite)
             Toggle("Clear exported emulator serial (recommended)", isOn: $importClearSerial)
             Text("Clearing the serial prevents the imported config from binding to another machine's emulator.")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             if let importError {
-                errorBanner(importError)
+                AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: importError)
             }
             HStack {
                 Spacer()
@@ -424,7 +404,7 @@ struct InstancesView: View {
         }
         .padding(22)
         .frame(width: 460)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AlasBackdropView(isFloatingSurface: true))
     }
 
     private func submitImport(_ draft: ImportDraft) {
@@ -472,91 +452,50 @@ struct InstancesView: View {
             importDraft = ImportDraft(suggestedName: suggested, config: config, sourceURL: url)
         } catch {
             model.instancesError =
-                String(localized: LocalizedStringResource("Import failed: \(url.lastPathComponent) is not a JSON object config (\(error.localizedDescription))",
+                String(localized: LocalizedStringResource(
+                    "Import failed: \(url.lastPathComponent) is not a JSON object config (\(error.localizedDescription))",
                     locale: locale
                 ))
         }
     }
 
-    // MARK: Cards & helpers
+    // MARK: Cards
 
     private var emptyCard: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "square.stack.3d.up.slash")
-                .font(.largeTitle)
-                .foregroundStyle(.secondary)
-            Text(model.isBridgeRunning ? "No instances found" : "Bridge offline")
-                .font(.headline)
-            Text(
-                model.isBridgeRunning
-                    ? "The bridge did not report any instance configs under config/."
-                    : "Start the engine to manage instances; actions are disabled while offline."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 36) {
+            VStack(spacing: 8) {
+                Image(systemName: "square.stack.3d.up.slash")
+                    .font(.largeTitle)
+                    .foregroundStyle(theme.secondaryText)
+                Text(model.isBridgeRunning ? "No instances found" : "Bridge offline")
+                    .font(.headline)
+                Text(
+                    model.isBridgeRunning
+                        ? "The bridge did not report any instance configs under config/."
+                        : "Start the engine to manage instances; actions are disabled while offline."
+                )
+                .font(.caption)
+                .foregroundStyle(theme.secondaryText)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .padding(36)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
     private var hintCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Instance rules", systemImage: "info.circle")
-                .font(.callout.weight(.medium))
-            Text(localizedInstanceNameHint(locale: locale))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("`template` is read-only and hard-protected by both this UI and the bridge (rename/delete are refused with HTTP 403). Export/import round-trips config JSON; import clears the emulator serial by default.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private func infoBanner(_ message: String) -> some View {
-        Label(message, systemImage: "checkmark.circle.fill")
-            .font(.callout)
-            .foregroundStyle(.green)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-            .textSelection(.enabled)
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
-            .foregroundStyle(.red)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-            .textSelection(.enabled)
-    }
-
-    private func stateLabel(_ state: Int) -> String {
-        switch state {
-        case 1: return String(localized: LocalizedStringResource("RUNNING", locale: locale))
-        case 2: return String(localized: LocalizedStringResource("IDLE", locale: locale))
-        case 3: return String(localized: LocalizedStringResource("ERROR", locale: locale))
-        case 4: return String(localized: LocalizedStringResource("UPDATE", locale: locale))
-        default: return String(localized: LocalizedStringResource("STATE \(state)", locale: locale))
-        }
-    }
-
-    private func stateColor(_ state: Int) -> Color {
-        switch state {
-        case 1: return .green
-        case 2: return .secondary
-        case 3: return .red
-        case 4: return .blue
-        default: return .primary
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14, enablesRimGlint: false) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Instance rules", systemImage: "info.circle")
+                    .font(.callout.weight(.semibold))
+                Text(localizedInstanceNameHint(locale: locale))
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+                Text("`template` is read-only and hard-protected by both this UI and the bridge (rename/delete are refused with HTTP 403). Export/import round-trips config JSON; import clears the emulator serial by default.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+            }
         }
     }
 }
-
 
 func localizedInstanceNameHint(locale: Locale) -> String {
     String(localized: LocalizedStringResource(

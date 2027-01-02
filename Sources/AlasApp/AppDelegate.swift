@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !model.isDuplicateInstance else { return }
+        CompanionOverlayCoordinator.shared.attach(to: model)
         model.applicationDidFinishLaunching()
     }
 
@@ -98,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        CompanionOverlayCoordinator.shared.shutdown()
         DistributedNotificationCenter.default().removeObserver(self)
     }
 }

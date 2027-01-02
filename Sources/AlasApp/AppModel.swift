@@ -248,6 +248,16 @@ final class AppModel {
     var lastFailure: LastFailureRecord?
     var shellLogPathCopied = false
     var lastFailureCopied = false
+
+    // Multi-pane workspace & visual companion state
+    var schedulerByInstance: [String: SchedulerSnapshot] = [:]
+    var tailLogRevision: Int = 0
+    @ObservationIgnored var instanceTailLogs: [String: LogRingBuffer] = [:]
+    var activeIslandEvent: IslandBannerEvent?
+    @ObservationIgnored var islandEventClearTask: Task<Void, Never>?
+    var requestCreateInstanceSheet = false
+    var requestImportInstancePanel = false
+    @ObservationIgnored var onOverlaySettingsChanged: (@MainActor () -> Void)?
     var diagnosticExporting = false
     var diagnosticExportPath: String?
     var diagnosticExportError: String?
@@ -490,11 +500,13 @@ final class AppModel {
     // MARK: Bootstrap & lifecycle
 
     func applicationDidFinishLaunching() {
+        applyCurrentApplicationAppearance()
         activationPolicy.configure(
             hideDockInBackground: settings.hideDockInBackground,
             windowVisible: activationPolicy.isWindowVisible
         )
         startPhase2Services()
+        onOverlaySettingsChanged?()
         // SwiftUI's root `.task` can be skipped when macOS restores the main
         // window at launch; bootstrap is idempotent and must run once so the
         // autoStartEngine setting is honored even in that path.
@@ -779,12 +791,24 @@ final class AppModel {
             settingsRequireRestart = true
         }
         activationPolicy.setHideDockInBackground(updated.hideDockInBackground)
+        if updated.appearanceMode != previous.appearanceMode {
+            applyCurrentApplicationAppearance()
+        }
         if updated.language != previous.language {
             relayRouter.updateLocale(appLocale)
             Task { await refreshI18n(force: true) }
         }
         settingsBox.set(updated)
         handlePhase2SettingsChanged(previous: previous, updated: updated)
+        if updated.appearanceMode != previous.appearanceMode
+            || updated.backgroundMaterial != previous.backgroundMaterial
+            || updated.glassTranslucency != previous.glassTranslucency
+            || updated.rimGlintEnabled != previous.rimGlintEnabled
+            || updated.floatingStatusPillEnabled != previous.floatingStatusPillEnabled
+            || updated.notchIslandHUDEnabled != previous.notchIslandHUDEnabled
+            || updated.desktopWidgetEnabled != previous.desktopWidgetEnabled {
+            onOverlaySettingsChanged?()
+        }
     }
 
     // MARK: SSE
@@ -875,19 +899,29 @@ final class AppModel {
                 pid: event.pid
             ))
         }
-        if name == selectedInstance {
-            let existing = scheduler
-            scheduler = SchedulerSnapshot(
-                name: name,
-                mod: event.mod ?? existing?.mod ?? currentInstance?.mod,
-                alive: alive,
-                state: state,
-                runningFunc: event.runningFunc,
-                pid: event.pid,
-                current: alive ? existing?.current : nil,
-                pending: existing?.pending ?? [],
-                waiting: existing?.waiting ?? []
+        let existingForName = schedulerByInstance[name]
+        let updatedSnapshot = SchedulerSnapshot(
+            name: name,
+            mod: event.mod ?? existingForName?.mod ?? instances.first(where: { $0.name == name })?.mod,
+            alive: alive,
+            state: state,
+            runningFunc: event.runningFunc,
+            pid: event.pid,
+            current: alive ? existingForName?.current : nil,
+            pending: existingForName?.pending ?? [],
+            waiting: existingForName?.waiting ?? []
+        )
+        schedulerByInstance[name] = updatedSnapshot
+        if state == 3 {
+            postIslandEvent(
+                title: String(localized: LocalizedStringResource("Instance error (\(name))", locale: appLocale)),
+                subtitle: event.runningFunc ?? String(localized: LocalizedStringResource("Check Log Terminal", locale: appLocale)),
+                tone: .destructive,
+                symbol: "exclamationmark.triangle.fill"
             )
+        }
+        if name == selectedInstance {
+            scheduler = updatedSnapshot
             Task { [weak self] in
                 await self?.observeStatusEventForNotifications(
                     state: state,
@@ -901,22 +935,33 @@ final class AppModel {
 
     private func applySchedulerEvent(_ event: BridgeSchedulerEvent) {
         let name = event.instance ?? selectedInstance
-        guard name == selectedInstance else { return }
-        let instance = currentInstance
-        scheduler = SchedulerSnapshot(
+        let instance = instances.first(where: { $0.name == name })
+        let existing = schedulerByInstance[name]
+        let resolved = SchedulerSnapshot(
             name: name,
-            mod: instance?.mod ?? scheduler?.mod,
-            alive: instance?.alive ?? scheduler?.alive ?? false,
-            state: instance?.state ?? scheduler?.state ?? 2,
-            runningFunc: instance?.runningFunc ?? scheduler?.runningFunc,
-            pid: instance?.pid ?? scheduler?.pid,
+            mod: instance?.mod ?? existing?.mod,
+            alive: instance?.alive ?? existing?.alive ?? false,
+            state: instance?.state ?? existing?.state ?? 2,
+            runningFunc: instance?.runningFunc ?? existing?.runningFunc,
+            pid: instance?.pid ?? existing?.pid,
             current: event.current.map { SchedulerTask(command: $0.command, nextRun: $0.nextRun ?? "") },
             pending: (event.pending ?? []).map { SchedulerTask(command: $0.command, nextRun: $0.nextRun ?? "") },
             waiting: (event.waiting ?? []).map { SchedulerTask(command: $0.command, nextRun: $0.nextRun ?? "") }
         )
-        if let snapshot = scheduler {
+        schedulerByInstance[name] = resolved
+        if name == selectedInstance {
+            let previousTask = scheduler?.current?.command
+            scheduler = resolved
+            if let prev = previousTask, prev != resolved.current?.command, resolved.current == nil {
+                postIslandEvent(
+                    title: localizedTaskName(prev),
+                    subtitle: String(localized: LocalizedStringResource("Task completed (\(name))", locale: appLocale)),
+                    tone: .success,
+                    symbol: "checkmark.circle.fill"
+                )
+            }
             Task { [weak self] in
-                await self?.observeSchedulerForNotifications(snapshot)
+                await self?.observeSchedulerForNotifications(resolved)
             }
         }
         refreshActivity()
@@ -924,7 +969,7 @@ final class AppModel {
 
     private func applyLogEvent(_ event: BridgeLogEvent) {
         let name = event.instance ?? selectedInstance
-        guard name == selectedInstance, let ansi = event.ansi else { return }
+        guard let ansi = event.ansi else { return }
         let line = LogLine(
             seq: event.seq ?? logStore.nextFallbackSeq(),
             instance: name,
@@ -933,7 +978,10 @@ final class AppModel {
             levelRaw: event.level,
             errorDir: event.errorDir
         )
-        logStore.append(line)
+        appendInstanceTailLog(line, instanceName: name)
+        if name == selectedInstance {
+            logStore.append(line)
+        }
     }
 
     // MARK: Refresh
@@ -995,6 +1043,7 @@ final class AppModel {
                 resolved = snapshot
             }
             scheduler = resolved
+            schedulerByInstance[resolved.name] = resolved
             schedulerError = nil
             if let index = instances.firstIndex(where: { $0.name == resolved.name }) {
                 let old = instances[index]
@@ -1045,7 +1094,7 @@ final class AppModel {
     func selectInstance(_ name: String) {
         guard name != selectedInstance else { return }
         selectedInstance = name
-        scheduler = nil
+        scheduler = schedulerByInstance[name]
         schedulerError = nil
         schema = nil
         schemaError = nil
@@ -1053,6 +1102,11 @@ final class AppModel {
         configError = nil
         toolActionError = nil
         logStore.clear()
+        if let cached = instanceTailLogs[name] {
+            for line in cached.filtered(.all) {
+                logStore.append(line)
+            }
+        }
         Task { [weak self] in
             await self?.refreshInstances()
             await self?.refreshScheduler()

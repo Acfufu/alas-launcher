@@ -3,28 +3,71 @@ import AlasCore
 
 struct OverviewView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
+    @State private var emulatorsExpanded = true
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
+            VStack(alignment: .leading, spacing: AlasSpacing.inset) {
                 if let error = model.bannerError {
-                    errorBanner(error)
+                    AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .warning, message: error)
                 }
-                statusCard
-                emulatorCard
-                schedulerCard
-                taskColumns
                 if let error = model.lastActionError {
-                    errorBanner(error)
+                    AlasAlertBanner(symbol: "exclamationmark.octagon.fill", tone: .destructive, message: error)
                 }
+                if model.settingsRequireRestart {
+                    AlasAlertBanner(
+                        symbol: "exclamationmark.arrow.triangle.2.circlepath",
+                        tone: .warning,
+                        message: String(localized: LocalizedStringResource(
+                            "Settings changed (port / OCR backend / uv path). Restart the engine to apply them.",
+                            locale: locale
+                        ))
+                    ) {
+                        Button("Restart Engine") {
+                            Task { await model.restartEngine() }
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(model.phase.isBusy)
+                    }
+                }
+                if let snapshot = model.scheduler, !snapshot.alive, snapshot.state == 3 {
+                    AlasAlertBanner(
+                        symbol: "exclamationmark.triangle.fill",
+                        tone: .warning,
+                        message: String(localized: LocalizedStringResource(
+                            "The scheduler exited with an error state. Check the Log Terminal for details.",
+                            locale: locale
+                        ))
+                    ) {
+                        Button("Log Terminal") {
+                            model.selectedSection = .logs
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                }
+                if let error = model.schedulerError {
+                    AlasAlertBanner(
+                        symbol: "exclamationmark.triangle.fill",
+                        tone: .destructive,
+                        message: String(localized: LocalizedStringResource("Scheduler refresh failed: \(error)", locale: locale))
+                    )
+                }
+
+                bentoKPIGrid
+                if hasEmulatorContent {
+                    emulatorStripCard
+                }
+                taskBoardSection
             }
-            .padding(20)
-            .frame(maxWidth: 1280, alignment: .leading)
+            .padding(AlasSpacing.section)
+            .frame(maxWidth: 1320, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .task {
             if model.isBridgeRunning {
                 await model.refreshInstances()
@@ -35,167 +78,477 @@ struct OverviewView: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Overview")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Native control plane for AzurLaneAutoScript")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            enginePhaseBadge
+    // MARK: 4-Card Bento KPI Grid
+
+    private var bentoKPIGrid: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 235), spacing: AlasSpacing.related, alignment: .top)],
+            alignment: .leading,
+            spacing: AlasSpacing.related
+        ) {
+            engineKPICard
+            schedulerKPICard
+            emulatorsKPICard
+            queuePulseKPICard
         }
     }
 
-    private var enginePhaseBadge: some View {
-        HStack(spacing: 8) {
-            if model.phase.isBusy {
-                ProgressView().controlSize(.small)
-            } else {
-                Image(systemName: model.phase.isFailed ? "exclamationmark.triangle.fill" : "circle.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(model.phase.isFailed ? Color.orange : (model.phase.isReady ? Color.green : Color.secondary))
-            }
-            Text(model.phase.message)
-                .font(.callout.weight(.medium))
-                .lineLimit(2)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: .capsule)
-    }
-
-    // MARK: Status card
-
-    private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Instance Status", systemImage: "cpu")
-                    .font(.headline)
-                Spacer()
-                liveBadge
-            }
-            if model.instances.isEmpty {
-                if model.phase.isBusy {
-                    HStack(spacing: 8) {
+    private var engineKPICard: some View {
+        let port = model.runtimeInfo?.port ?? model.settings.port
+        let shaShort = model.health?.upstreamSHA.map { String($0.prefix(8)) } ?? "—"
+        return AlasKPICard(
+            icon: "cpu",
+            iconTone: liveTone,
+            title: "Engine & Bridge",
+            value: liveHeadline,
+            valueTone: liveTone,
+            subtitle: "OCR \(model.ocrBackendLabel) · :\(port) · \(shaShort)",
+            accessory: {
+                AlasStatusBadge(liveText, tone: liveTone, showDot: true)
+            },
+            footer: {
+                HStack(spacing: 6) {
+                    if let ver = model.health?.version, !ver.isEmpty {
+                        AlasInfoChip("Ver", ver)
+                    }
+                    Spacer(minLength: 4)
+                    if model.phase.isBusy {
                         ProgressView().controlSize(.small)
-                        Text(model.phase.message).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text(model.isBridgeRunning ? "No instances found in \(model.paths.configDir.path)." : "Engine is not running.")
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                if model.instances.count > 1 {
-                    Picker("Instance", selection: Binding(
-                        get: { model.selectedInstance },
-                        set: { model.selectInstance($0) }
-                    )) {
-                        ForEach(model.instances, id: \.name) { instance in
-                            Text(instance.name).tag(instance.name)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 320)
-                }
-                if let instance = model.currentInstance {
-                    HStack(alignment: .top, spacing: 24) {
-                        statusField("Instance", instance.name)
-                        statusField("State", stateLabel(instance.state, locale: locale), tint: stateColor(instance.state))
-                        statusField(
-                            "Alive",
-                            instance.alive
-                                ? String(localized: LocalizedStringResource("Yes", locale: locale))
-                                : String(localized: LocalizedStringResource("No", locale: locale)),
-                            tint: instance.alive ? .green : .secondary
-                        )
-                        statusField(
-                            "Running Function",
-                            instance.runningFunc ?? (instance.alive
-                                ? String(localized: LocalizedStringResource("scheduler (booting)", locale: locale))
-                                : "—")
-                        )
-                        statusField("PID", instance.pid.map(String.init) ?? "—")
-                        if let mod = instance.mod, !mod.isEmpty {
-                            statusField("Mod", mod)
-                        }
-                    }
-                }
-            }
-            Divider()
-            HStack(spacing: 16) {
-                infoChip(
-                    "Bridge",
-                    model.isBridgeRunning
-                        ? String(localized: LocalizedStringResource("running", locale: locale))
-                        : String(localized: LocalizedStringResource("stopped", locale: locale))
-                )
-                infoChip("Port", "\(model.runtimeInfo?.port ?? model.settings.port)")
-                infoChip("OCR", model.ocrBackendLabel)
-                if let sha = model.health?.upstreamSHA, !sha.isEmpty {
-                    infoChip("Upstream", String(sha.prefix(10)))
-                }
-                if let version = model.health?.version, !version.isEmpty {
-                    infoChip("Bridge ver", version)
-                }
-                Spacer()
-                if !model.phase.isBusy {
-                    Button(model.isBridgeRunning ? "Restart Engine" : "Start Engine") {
-                        Task {
-                            if model.isBridgeRunning {
-                                await model.restartEngine()
-                            } else {
-                                await model.startEngine()
+                    } else {
+                        Button(model.isBridgeRunning ? "Restart Engine" : "Start Engine") {
+                            Task {
+                                if model.isBridgeRunning {
+                                    await model.restartEngine()
+                                } else {
+                                    await model.startEngine()
+                                }
                             }
                         }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
+                }
+            }
+        )
+    }
+
+    private var schedulerKPICard: some View {
+        let instance = model.currentInstance
+        let stateValue: String = {
+            if model.isToolRunning {
+                return model.runningFunction ?? String(localized: LocalizedStringResource("Tool", locale: locale))
+            }
+            if let current = model.scheduler?.current {
+                return model.localizedTaskName(current.command)
+            }
+            if let instance {
+                return AlasStatusFormat.stateLabel(instance.state, locale: locale)
+            }
+            return String(localized: LocalizedStringResource("Offline", locale: locale))
+        }()
+        let tone: AlasSemanticTone = {
+            if model.isToolRunning { return .info }
+            if let instance { return AlasStatusFormat.stateTone(instance.state) }
+            return .neutral
+        }()
+        let pidText = (model.scheduler?.pid ?? instance?.pid).map { "PID \($0)" } ?? "—"
+        let modText = (instance?.mod).flatMap { $0.isEmpty ? nil : $0 } ?? "alas"
+        let sub = "\(model.selectedInstance) · \(modText) · \(pidText)"
+
+        return AlasKPICard(
+            icon: "clock.arrow.2.circlepath",
+            iconTone: tone,
+            title: "Scheduler",
+            value: stateValue,
+            valueTone: tone,
+            subtitle: sub,
+            accessory: {
+                if model.schedulerActionBusy {
+                    ProgressView().controlSize(.small)
+                } else if model.isToolRunning {
+                    AlasStatusBadge(
+                        String(localized: LocalizedStringResource("Tool", locale: locale)),
+                        tone: .info,
+                        symbol: "wrench.and.screwdriver"
+                    )
+                } else if let instance {
+                    AlasStatusBadge(
+                        instance.alive
+                            ? String(localized: LocalizedStringResource("Alive", locale: locale))
+                            : String(localized: LocalizedStringResource("Idle", locale: locale)),
+                        tone: instance.alive ? .success : .neutral,
+                        showDot: true
+                    )
+                }
+            },
+            footer: {
+                AlasGlassControlGroup(spacing: 6) {
+                    Button {
+                        Task { await model.startScheduler() }
+                    } label: {
+                        Label("Start", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.small)
+                    .disabled(!model.canStartScheduler)
+                    .help(model.isToolRunning
+                          ? "A tool task is running; stop it in Task Settings first."
+                          : "Start the main ALAS scheduler loop")
+
+                    Button {
+                        Task { await model.stopScheduler() }
+                    } label: {
+                        Label("Stop", systemImage: "stop.fill")
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .disabled(!model.canStopScheduler)
+
+                    Spacer(minLength: 0)
                 }
             }
-            if model.settingsRequireRestart {
+        )
+    }
+
+    private var emulatorsKPICard: some View {
+        let snapshot = model.fleetSnapshot
+        let total = snapshot?.avds.count ?? 0
+        let running = snapshot?.avds.filter(\.running).count ?? 0
+        let tier = snapshot?.tier ?? ControlTier(model.settings.emulatorControlTier)
+        let headline = snapshot == nil ? "—" : "\(running) / \(total)"
+        let tone: AlasSemanticTone = {
+            if snapshot?.maaendPresent == true { return .warning }
+            if running > 0 { return .success }
+            return .neutral
+        }()
+        let subtitle: String = {
+            if snapshot?.maaendPresent == true {
+                return String(localized: LocalizedStringResource("MaaEnd running", locale: locale))
+            }
+            if let firstRunning = snapshot?.avds.first(where: \.running) {
+                let portStr = firstRunning.effectivePort.map { ":\($0)" } ?? ""
+                return "\(firstRunning.name) · \(AlasStatusFormat.avdModeLabel(firstRunning.mode, locale: locale))\(portStr)"
+            }
+            return String(localized: LocalizedStringResource("Tier \(tier.rawValue)", locale: locale))
+        }()
+
+        return AlasKPICard(
+            icon: "display",
+            iconTone: tone,
+            title: "Emulators",
+            value: headline,
+            valueTone: tone,
+            subtitle: subtitle,
+            accessory: {
+                AlasStatusBadge(
+                    tier.rawValue,
+                    tone: tier == .selfheal ? .success : (tier == .manual ? .accent : .neutral)
+                )
+            },
+            footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    AlasSegmentedMeterBar(
+                        totalSlots: max(4, min(12, total == 0 ? 6 : total * 2)),
+                        filledSegments: [
+                            AlasMeterSegment(id: "online", value: running, color: .green),
+                        ],
+                        height: 8
+                    )
+                    HStack {
+                        Spacer()
+                        Button("Open") {
+                            model.selectedSection = .emulators
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                    }
+                }
+            }
+        )
+    }
+
+    private var queuePulseKPICard: some View {
+        let runningCount = model.scheduler?.current == nil ? 0 : 1
+        let queuedCount = model.scheduler?.pending.count ?? 0
+        let waitingCount = model.scheduler?.waiting.count ?? 0
+        let totalCount = runningCount + queuedCount + waitingCount
+        let nextTask = model.scheduler?.pending.first ?? model.scheduler?.waiting.first
+        let subtitle: String = {
+            if let nextTask {
+                let name = model.localizedTaskName(nextTask.command)
+                return nextTask.nextRun.isEmpty ? name : "\(name) · \(nextTask.nextRun)"
+            }
+            return String(localized: LocalizedStringResource("Queue is empty", locale: locale))
+        }()
+
+        return AlasKPICard(
+            icon: "list.bullet.rectangle",
+            iconTone: runningCount > 0 ? .success : .info,
+            title: "Task Queue",
+            value: "\(runningCount) / \(queuedCount) / \(waitingCount)",
+            valueTone: runningCount > 0 ? .success : .neutral,
+            subtitle: subtitle,
+            accessory: {
+                AlasInfoChip("Total", "\(totalCount)")
+            },
+            footer: {
+                AlasSegmentedMeterBar(
+                    totalSlots: 12,
+                    filledSegments: [
+                        AlasMeterSegment(id: "run", value: runningCount, color: .green),
+                        AlasMeterSegment(id: "queue", value: queuedCount, color: .blue),
+                        AlasMeterSegment(id: "wait", value: waitingCount, color: .purple.opacity(0.75)),
+                    ],
+                    height: 8
+                )
+            }
+        )
+    }
+
+    // MARK: Compact Emulator Quick Strip
+
+    private var hasEmulatorContent: Bool {
+        if let snapshot = model.fleetSnapshot {
+            return !snapshot.avds.isEmpty || snapshot.maaendPresent || model.fleetActionError != nil
+        }
+        return true
+    }
+
+    private var emulatorStripCard: some View {
+        let snapshot = model.fleetSnapshot
+        let tier = snapshot?.tier ?? ControlTier(model.settings.emulatorControlTier)
+        return AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                        .foregroundStyle(.orange)
-                    Text("Settings changed (port / OCR backend / uv path). Restart the engine to apply them.")
-                        .font(.callout)
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            emulatorsExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: emulatorsExpanded ? "chevron.down" : "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(theme.secondaryText)
+                            Label("Emulator Quick Controls", systemImage: "display")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+
                     Spacer()
-                    Button("Restart Engine") {
-                        Task { await model.restartEngine() }
+
+                    if let snapshot {
+                        if snapshot.maaendPresent {
+                            AlasStatusBadge(
+                                String(localized: LocalizedStringResource("MaaEnd running", locale: locale)),
+                                tone: .warning,
+                                symbol: "exclamationmark.triangle.fill"
+                            )
+                        }
+                        AlasStatusBadge(
+                            "\(snapshot.avds.filter(\.running).count)/\(snapshot.avds.count)",
+                            tone: snapshot.avds.contains(where: \.running) ? .success : .neutral,
+                            showDot: true
+                        )
+                    }
+                    Button("Manage") {
+                        model.selectedSection = .emulators
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(model.phase.isBusy)
                 }
-                .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+
+                if emulatorsExpanded {
+                    AlasSoftSeparator()
+                    if let snapshot {
+                        if snapshot.avds.isEmpty {
+                            Text("No AVDs found.")
+                                .font(.callout)
+                                .foregroundStyle(theme.secondaryText)
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(Array(snapshot.avds.enumerated()), id: \.element.id) { index, avd in
+                                    if index > 0 { AlasSoftSeparator() }
+                                    emulatorQuickRow(avd, snapshot: snapshot, tier: tier)
+                                }
+                            }
+                        }
+                        if let error = model.fleetActionError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(theme.semanticText(.destructive))
+                                .textSelection(.enabled)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Scanning emulator processes…")
+                                .font(.callout)
+                                .foregroundStyle(theme.secondaryText)
+                        }
+                    }
+                }
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
-    private var liveBadge: some View {
-        HStack(spacing: 6) {
+    private func emulatorQuickRow(_ avd: AvdStatus, snapshot: FleetSnapshot, tier: ControlTier) -> some View {
+        HStack(spacing: 10) {
             Circle()
-                .fill(liveColor)
-                .frame(width: 8, height: 8)
-            Text(liveText)
-                .font(.caption.weight(.medium))
+                .fill(avd.running ? theme.semanticDot(.success) : theme.semanticDot(.neutral))
+                .frame(width: 7.5, height: 7.5)
+            Text(avd.name)
+                .font(.callout.weight(.medium))
+                .lineLimit(1)
+            Text(
+                avd.running
+                    ? AlasStatusFormat.avdModeLabel(avd.mode, locale: locale)
+                    : String(localized: LocalizedStringResource("stopped", locale: locale))
+            )
+            .font(.caption)
+            .foregroundStyle(theme.secondaryText)
+            if let port = avd.effectivePort {
+                Text(verbatim: ":\(port)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(theme.secondaryText)
+            }
+            if let blocked = avd.blockedReason {
+                Image(systemName: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(theme.semanticText(.warning))
+                    .help("Blocked: \(blocked)")
+            }
+            Spacer(minLength: 8)
+            AlasGlassControlGroup(spacing: 6) {
+                if avd.running {
+                    if snapshot.quickSwitch {
+                        Button {
+                            Task {
+                                await model.switchEmulatorMode(avd: avd.name, to: avd.mode != .headless)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.left.arrow.right")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!tier.allowsManualControl || avd.blockedReason != nil || model.fleetActionInFlight != nil)
+                        .help("Switch mode")
+                    }
+                    Button("Stop") {
+                        Task { await model.stopEmulator(avd: avd.name) }
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!tier.allowsManualControl || model.fleetActionInFlight != nil)
+                } else {
+                    Button(model.settings.emulatorDefaultHeadless ? "Start headless" : "Start") {
+                        Task {
+                            await model.startEmulator(
+                                avd: avd.name,
+                                headless: model.settings.emulatorDefaultHeadless
+                            )
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!tier.allowsManualControl || avd.blockedReason != nil || model.fleetActionInFlight != nil)
+                }
+            }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(liveColor.opacity(0.14), in: Capsule())
     }
 
-    private var liveColor: Color {
-        if !model.isBridgeRunning { return .secondary }
-        if model.bridgeReachable { return .green }
-        if case .reconnecting = model.connectionState { return .orange }
-        return .yellow
+    // MARK: Adaptive 3-Column Task Board
+
+    private var taskBoardSection: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 270), spacing: AlasSpacing.related, alignment: .top)],
+            alignment: .leading,
+            spacing: AlasSpacing.related
+        ) {
+            taskColumn(
+                title: "Running",
+                systemImage: "play.circle.fill",
+                tone: .success,
+                tint: .green,
+                tasks: model.scheduler?.current.map { [$0] } ?? [],
+                emptyText: "Nothing running"
+            )
+            taskColumn(
+                title: "Queued",
+                systemImage: "list.bullet.rectangle",
+                tone: .info,
+                tint: .blue,
+                tasks: model.scheduler?.pending ?? [],
+                emptyText: "Queue is empty"
+            )
+            taskColumn(
+                title: "Waiting",
+                systemImage: "hourglass",
+                tone: .accent,
+                tint: .purple,
+                tasks: model.scheduler?.waiting ?? [],
+                emptyText: "No waiting tasks"
+            )
+        }
+    }
+
+    private func taskColumn(
+        title: LocalizedStringKey,
+        systemImage: String,
+        tone: AlasSemanticTone,
+        tint: Color,
+        tasks: [SchedulerTask],
+        emptyText: LocalizedStringKey
+    ) -> some View {
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(tint)
+                    Text(title)
+                        .font(.headline)
+                    Spacer()
+                    Text(verbatim: "\(tasks.count)")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(theme.semanticText(tone))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(tint.opacity(theme.isDark ? 0.22 : 0.14), in: Capsule())
+                }
+                AlasSoftSeparator()
+                if tasks.isEmpty {
+                    Text(emptyText)
+                        .font(.callout)
+                        .foregroundStyle(theme.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
+                    Spacer(minLength: 0)
+                } else {
+                    TaskLane(tasks: tasks, tint: tint) { model.localizedTaskName($0) }
+                }
+            }
+            .frame(minHeight: 300, maxHeight: 420, alignment: .topLeading)
+        }
+    }
+
+    // MARK: Live helpers
+
+    private var liveTone: AlasSemanticTone {
+        if model.phase.isFailed { return .warning }
+        if !model.isBridgeRunning { return .neutral }
+        if model.bridgeReachable { return .success }
+        if case .reconnecting = model.connectionState { return .warning }
+        return .info
+    }
+
+    private var liveHeadline: String {
+        if model.phase.isBusy {
+            return String(localized: LocalizedStringResource("Starting…", locale: locale))
+        }
+        if model.phase.isFailed {
+            return String(localized: LocalizedStringResource("Error", locale: locale))
+        }
+        return liveText
     }
 
     private var liveText: String {
@@ -208,338 +561,10 @@ struct OverviewView: View {
         case .offline: return String(localized: LocalizedStringResource("Offline", locale: locale))
         }
     }
-
-    // MARK: Emulator quick card
-
-    private var emulatorCard: some View {
-        let snapshot = model.fleetSnapshot
-        let tier = snapshot?.tier ?? ControlTier(model.settings.emulatorControlTier)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Emulators", systemImage: "display")
-                    .font(.headline)
-                Spacer()
-                if let snapshot {
-                    Text("tier \(snapshot.tier.rawValue)")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.14), in: Capsule())
-                    if snapshot.maaendPresent {
-                        Text("MaaEnd running")
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.orange.opacity(0.14), in: Capsule())
-                    }
-                }
-                Button("Open") {
-                    model.selectedSection = .emulators
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-            }
-            if let snapshot {
-                if snapshot.avds.isEmpty {
-                    Text("No AVDs found.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(snapshot.avds) { avd in
-                        HStack(spacing: 10) {
-                            Circle()
-                                .fill(avd.running ? Color.green : Color.secondary.opacity(0.4))
-                                .frame(width: 8, height: 8)
-                            Text(avd.name)
-                                .font(.callout.weight(.medium))
-                            Text(
-                                avd.running
-                                    ? avdModeLabel(avd.mode, locale: locale)
-                                    : String(localized: LocalizedStringResource("stopped", locale: locale))
-                            )
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let port = avd.effectivePort {
-                                Text(verbatim: ":\(port)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let blocked = avd.blockedReason {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(.orange)
-                                    .help("Blocked: \(blocked)")
-                            }
-                            Spacer()
-                            if avd.running {
-                                if snapshot.quickSwitch {
-                                    Button {
-                                        Task {
-                                            await model.switchEmulatorMode(avd: avd.name, to: avd.mode != .headless)
-                                        }
-                                    } label: {
-                                        Image(systemName: "arrow.left.arrow.right")
-                                    }
-                                    .buttonStyle(.glass)
-                                    .controlSize(.small)
-                                    .disabled(
-                                        !tier.allowsManualControl
-                                            || avd.blockedReason != nil
-                                            || model.fleetActionInFlight != nil
-                                    )
-                                    .help("Switch mode")
-                                }
-                                Button("Stop") {
-                                    Task { await model.stopEmulator(avd: avd.name) }
-                                }
-                                .buttonStyle(.glass)
-                                .controlSize(.small)
-                                .disabled(!tier.allowsManualControl || model.fleetActionInFlight != nil)
-                            } else {
-                                Button(model.settings.emulatorDefaultHeadless ? "Start headless" : "Start") {
-                                    Task {
-                                        await model.startEmulator(
-                                            avd: avd.name,
-                                            headless: model.settings.emulatorDefaultHeadless
-                                        )
-                                    }
-                                }
-                                .buttonStyle(.glass)
-                                .controlSize(.small)
-                                .disabled(
-                                    !tier.allowsManualControl
-                                        || avd.blockedReason != nil
-                                        || model.fleetActionInFlight != nil
-                                )
-                            }
-                        }
-                    }
-                }
-                if let error = model.fleetActionError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Scanning emulator processes…")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-    }
-
-    // MARK: Scheduler card
-
-    private var schedulerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Scheduler", systemImage: "clock.arrow.2.circlepath")
-                    .font(.headline)
-                Spacer()
-                if model.isToolRunning, let funcName = model.runningFunction {
-                    Text("Tool task running: \(funcName)")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.15), in: Capsule())
-                }
-            }
-            HStack(spacing: 12) {
-                Button {
-                    Task { await model.startScheduler() }
-                } label: {
-                    Label("Start Scheduler", systemImage: "play.fill")
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(!model.canStartScheduler)
-                .help(model.isToolRunning
-                      ? "A tool task is running; stop it in Task Settings first."
-                      : "Start the main ALAS scheduler loop")
-
-                Button {
-                    Task { await model.stopScheduler() }
-                } label: {
-                    Label("Stop Scheduler", systemImage: "stop.fill")
-                }
-                .buttonStyle(.glass)
-                .disabled(!model.canStopScheduler)
-
-                if model.schedulerActionBusy {
-                    ProgressView().controlSize(.small)
-                    Text("Working…").font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let pid = model.scheduler?.pid ?? model.currentInstance?.pid {
-                    Text("pid \(pid)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if let snapshot = model.scheduler, !snapshot.alive, snapshot.state == 3 {
-                Text("The scheduler exited with an error state. Check the Log Terminal for details.")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-            }
-            if let error = model.schedulerError {
-                Text("Scheduler refresh failed: \(error)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-            }
-            if let error = model.lastActionError {
-                Text(error)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-    }
-
-    // MARK: Task columns
-
-    private var taskColumns: some View {
-        HStack(alignment: .top, spacing: 14) {
-            taskColumn(
-                title: "Running",
-                systemImage: "play.circle.fill",
-                tint: .green,
-                tasks: model.scheduler?.current.map { [$0] } ?? [],
-                emptyText: "Nothing running"
-            )
-            taskColumn(
-                title: "Queued",
-                systemImage: "list.bullet.rectangle",
-                tint: .blue,
-                tasks: model.scheduler?.pending ?? [],
-                emptyText: "Queue is empty"
-            )
-            taskColumn(
-                title: "Waiting",
-                systemImage: "hourglass",
-                tint: .purple,
-                tasks: model.scheduler?.waiting ?? [],
-                emptyText: "No waiting tasks"
-            )
-        }
-        .frame(height: 370)
-    }
-
-    private func taskColumn(
-        title: LocalizedStringKey,
-        systemImage: String,
-        tint: Color,
-        tasks: [SchedulerTask],
-        emptyText: LocalizedStringKey
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(tint)
-                Text(title)
-                    .font(.headline)
-                Spacer()
-                Text(verbatim: "\(tasks.count)")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(tint.opacity(0.16), in: Capsule())
-            }
-            if tasks.isEmpty {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                Spacer(minLength: 0)
-            } else {
-                TaskLane(tasks: tasks, tint: tint) { model.localizedTaskName($0) }
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-    }
-
-    // MARK: Helpers
-
-    private func statusField(_ title: LocalizedStringKey, _ value: String, tint: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .textSelection(.enabled)
-        }
-    }
-
-    private func infoChip(_ title: LocalizedStringKey, _ value: String) -> some View {
-        HStack(spacing: 5) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.caption.monospacedDigit().weight(.medium))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.06), in: Capsule())
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.callout)
-                .textSelection(.enabled)
-            Spacer()
-        }
-        .padding(12)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func stateLabel(_ state: Int, locale: Locale) -> String {
-        switch state {
-        case 1: return String(localized: LocalizedStringResource("RUNNING", locale: locale))
-        case 2: return String(localized: LocalizedStringResource("IDLE", locale: locale))
-        case 3: return String(localized: LocalizedStringResource("ERROR", locale: locale))
-        case 4: return String(localized: LocalizedStringResource("UPDATE", locale: locale))
-        default: return String(localized: LocalizedStringResource("STATE \(state)", locale: locale))
-        }
-    }
-
-    private func avdModeLabel(_ mode: EmulatorRunMode?, locale: Locale) -> String {
-        switch mode {
-        case .headless: return String(localized: LocalizedStringResource("headless", locale: locale))
-        case .windowed: return String(localized: LocalizedStringResource("windowed", locale: locale))
-        case .none: return String(localized: LocalizedStringResource("running", locale: locale))
-        }
-    }
-
-    private func stateColor(_ state: Int) -> Color {
-        switch state {
-        case 1: return .green
-        case 2: return .secondary
-        case 3: return .red
-        case 4: return .blue
-        default: return .primary
-        }
-    }
 }
 
 private struct TaskLane: View {
+    @Environment(\.alasTheme) private var theme
     let tasks: [SchedulerTask]
     let tint: Color
     let displayName: (String) -> String
@@ -547,8 +572,8 @@ private struct TaskLane: View {
     @State private var rowMinY: [String: CGFloat] = [:]
     @State private var scroll = TaskLaneScrollMetrics()
 
-    private static let contentSpace = "task-lane-content"
-    private static let bottomAnchor = "task-lane-bottom"
+    private nonisolated static let contentSpace = "task-lane-content"
+    private nonisolated static let bottomAnchor = "task-lane-bottom"
 
     private struct Row: Identifiable {
         let id: String
@@ -568,9 +593,9 @@ private struct TaskLane: View {
     var body: some View {
         let rows = Self.makeRows(tasks)
         ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 7) {
                         ForEach(rows) { row in
                             taskRow(row.task, tint: tint, displayName: displayName)
                                 .onGeometryChange(for: CGFloat.self) { geometry in
@@ -608,31 +633,30 @@ private struct TaskLane: View {
         return rowMinY.values.filter { $0 > bottom + 0.5 }.count
     }
 
-    private func taskRow(_ task: SchedulerTask, tint: Color, displayName: (String) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(tint)
-                    .frame(width: 6, height: 6)
-                Text(displayName(task.command))
-                    .font(.callout.weight(.medium))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(task.command)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-            if !task.nextRun.isEmpty {
-                Text(task.nextRun)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+    private func taskRow(_ task: SchedulerTask, tint: Color, displayName: @escaping (String) -> String) -> some View {
+        AlasNestedSurface(outerRadius: AlasRadius.card, inset: 5, padding: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 6, height: 6)
+                    Text(displayName(task.command))
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(task.command)
+                        .font(.caption2)
+                        .foregroundStyle(theme.tertiaryText)
+                        .lineLimit(1)
+                }
+                if !task.nextRun.isEmpty {
+                    Text(task.nextRun)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(theme.secondaryText)
+                        .lineLimit(1)
+                }
             }
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
     }
 
     private func moreButton(_ proxy: ScrollViewProxy) -> some View {

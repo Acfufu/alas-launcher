@@ -11,6 +11,7 @@ struct AlasApp: App {
             MainWindowView()
                 .environment(model)
                 .environment(\.locale, model.appLocale)
+                .alasThemed(model.settings)
                 .task { await model.bootstrap() }
         }
         .defaultSize(width: 1180, height: 760)
@@ -21,6 +22,7 @@ struct AlasApp: App {
             MenuBarView()
                 .environment(model)
                 .environment(\.locale, model.appLocale)
+                .alasThemed(model.settings)
         } label: {
             Image(nsImage: MenuBarBrandIcon.image(active: model.menuBarBrandActive))
                 .accessibilityLabel(model.menuBarStatusTitle)
@@ -31,6 +33,7 @@ struct AlasApp: App {
             SettingsView()
                 .environment(model)
                 .environment(\.locale, model.appLocale)
+                .alasThemed(model.settings)
         }
     }
 
@@ -60,10 +63,33 @@ struct AlasApp: App {
             }
             .keyboardShortcut("k", modifiers: .command)
             Divider()
+            Button(String(localized: LocalizedStringResource("Cycle Appearance", locale: locale))) {
+                model.cycleAppearanceMode()
+            }
+            Divider()
+            Button(String(localized: LocalizedStringResource("Single Pane", locale: locale))) {
+                model.setWorkspaceSplitMode(.single)
+            }
+            .keyboardShortcut("1", modifiers: [.command, .option])
+            Button(String(localized: LocalizedStringResource("2-Pane Split", locale: locale))) {
+                model.setWorkspaceSplitMode(.dualHorizontal)
+            }
+            .keyboardShortcut("2", modifiers: [.command, .option])
+            Button(String(localized: LocalizedStringResource("3-Pane Workspace", locale: locale))) {
+                model.setWorkspaceSplitMode(.tripleMasterDetail)
+            }
+            .keyboardShortcut("3", modifiers: [.command, .option])
+            Button(String(localized: LocalizedStringResource("4-Pane Grid", locale: locale))) {
+                model.setWorkspaceSplitMode(.quadGrid)
+            }
+            .keyboardShortcut("4", modifiers: [.command, .option])
+            Divider()
             Button(String(localized: LocalizedStringResource("Emulators", locale: locale))) {
+                model.setWorkspaceSplitMode(.single)
                 model.selectedSection = .emulators
             }
             Button(String(localized: LocalizedStringResource("Instances", locale: locale))) {
+                model.setWorkspaceSplitMode(.single)
                 model.selectedSection = .instances
             }
         }

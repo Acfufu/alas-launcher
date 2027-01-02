@@ -60,6 +60,8 @@ struct ErrorScreenshotSheet: View {
                     } label: {
                         Label("Previous screenshot", systemImage: "chevron.left")
                     }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
                     .disabled(index <= 0)
 
                     Button {
@@ -67,6 +69,8 @@ struct ErrorScreenshotSheet: View {
                     } label: {
                         Label("Next screenshot", systemImage: "chevron.right")
                     }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
                     .disabled(index >= preview.images.count - 1)
 
                     Text(verbatim: "\(index + 1) / \(preview.images.count)")
@@ -81,14 +85,19 @@ struct ErrorScreenshotSheet: View {
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }
+                .buttonStyle(.glass)
+                .controlSize(.small)
                 .disabled(currentImage == nil)
                 Button("Close") {
                     dismiss()
                 }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
                 .keyboardShortcut(.cancelAction)
             }
         }
         .padding(16)
         .frame(minWidth: 720, minHeight: 540)
+        .background(AlasBackdropView(isFloatingSurface: true))
     }
 }

@@ -74,6 +74,26 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var useDevResources: Bool
     /// Directory backing `useDevResources`; `nil`/empty = unset.
     public var devResourcesPath: String?
+    /// Light / dark / follow-system appearance preference.
+    public var appearanceMode: AppAppearanceMode
+    /// Window backdrop material (`liquidGlass` / `frostedGlass` / `solid`).
+    public var backgroundMaterial: AppBackgroundMaterial
+    /// Backdrop clarity / translucency (`0.15...0.85`, default `0.55`).
+    public var glassTranslucency: Double
+    /// Pointer-tracking specular rim glint on cards and floating panels.
+    public var rimGlintEnabled: Bool
+    /// Let the Log Terminal canvas blend subtly with the window backdrop.
+    public var terminalTranslucentBackground: Bool
+    /// Force a dark terminal canvas even when the app is in Light mode.
+    public var terminalForceDarkSurface: Bool
+    /// Independent opt-in toggle for the draggable Floating Status Pill HUD.
+    public var floatingStatusPillEnabled: Bool
+    /// Independent opt-in toggle for the top/notch Dynamic Island HUD.
+    public var notchIslandHUDEnabled: Bool
+    /// Independent opt-in toggle for the desktop-level glass status widget.
+    public var desktopWidgetEnabled: Bool
+    /// Persisted 1/2/3/4-pane split workspace configuration.
+    public var workspaceLayout: WorkspaceLayoutConfig
 
     public init(
         language: String? = nil,
@@ -98,7 +118,17 @@ public struct AppSettings: Codable, Sendable, Equatable {
         notifyOnepush: Bool = false,
         shellLogLevel: ShellLogLevel = .info,
         useDevResources: Bool = false,
-        devResourcesPath: String? = nil
+        devResourcesPath: String? = nil,
+        appearanceMode: AppAppearanceMode = .system,
+        backgroundMaterial: AppBackgroundMaterial = .liquidGlass,
+        glassTranslucency: Double = DesignMath.defaultTranslucency,
+        rimGlintEnabled: Bool = true,
+        terminalTranslucentBackground: Bool = false,
+        terminalForceDarkSurface: Bool = false,
+        floatingStatusPillEnabled: Bool = false,
+        notchIslandHUDEnabled: Bool = false,
+        desktopWidgetEnabled: Bool = false,
+        workspaceLayout: WorkspaceLayoutConfig = .default
     ) {
         self.language = language
         self.autoStartEngine = autoStartEngine
@@ -123,6 +153,16 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.shellLogLevel = shellLogLevel
         self.useDevResources = useDevResources
         self.devResourcesPath = devResourcesPath
+        self.appearanceMode = appearanceMode
+        self.backgroundMaterial = backgroundMaterial
+        self.glassTranslucency = DesignMath.clampTranslucency(glassTranslucency)
+        self.rimGlintEnabled = rimGlintEnabled
+        self.terminalTranslucentBackground = terminalTranslucentBackground
+        self.terminalForceDarkSurface = terminalForceDarkSurface
+        self.floatingStatusPillEnabled = floatingStatusPillEnabled
+        self.notchIslandHUDEnabled = notchIslandHUDEnabled
+        self.desktopWidgetEnabled = desktopWidgetEnabled
+        self.workspaceLayout = workspaceLayout
     }
 
     /// Profile-aware defaults.
@@ -157,6 +197,16 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case shellLogLevel
         case useDevResources
         case devResourcesPath
+        case appearanceMode
+        case backgroundMaterial
+        case glassTranslucency
+        case rimGlintEnabled
+        case terminalTranslucentBackground
+        case terminalForceDarkSurface
+        case floatingStatusPillEnabled
+        case notchIslandHUDEnabled
+        case desktopWidgetEnabled
+        case workspaceLayout
     }
 
     /// Pre-tier storage key (`emulatorIdleRestart: Bool`), read-only.
@@ -214,6 +264,21 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.useDevResources = (try? container.decodeIfPresent(Bool.self, forKey: .useDevResources)) ?? defaults.useDevResources
         let decodedDevResourcesPath = try? container.decodeIfPresent(String.self, forKey: .devResourcesPath)
         self.devResourcesPath = decodedDevResourcesPath ?? defaults.devResourcesPath
+        self.appearanceMode = (try? container.decodeIfPresent(AppAppearanceMode.self, forKey: .appearanceMode)) ?? defaults.appearanceMode
+        self.backgroundMaterial = (try? container.decodeIfPresent(AppBackgroundMaterial.self, forKey: .backgroundMaterial)) ?? defaults.backgroundMaterial
+        if let translucency = try? container.decodeIfPresent(Double.self, forKey: .glassTranslucency),
+           translucency.isFinite {
+            self.glassTranslucency = DesignMath.clampTranslucency(translucency)
+        } else {
+            self.glassTranslucency = defaults.glassTranslucency
+        }
+        self.rimGlintEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .rimGlintEnabled)) ?? defaults.rimGlintEnabled
+        self.terminalTranslucentBackground = (try? container.decodeIfPresent(Bool.self, forKey: .terminalTranslucentBackground)) ?? defaults.terminalTranslucentBackground
+        self.terminalForceDarkSurface = (try? container.decodeIfPresent(Bool.self, forKey: .terminalForceDarkSurface)) ?? defaults.terminalForceDarkSurface
+        self.floatingStatusPillEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .floatingStatusPillEnabled)) ?? defaults.floatingStatusPillEnabled
+        self.notchIslandHUDEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .notchIslandHUDEnabled)) ?? defaults.notchIslandHUDEnabled
+        self.desktopWidgetEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .desktopWidgetEnabled)) ?? defaults.desktopWidgetEnabled
+        self.workspaceLayout = (try? container.decodeIfPresent(WorkspaceLayoutConfig.self, forKey: .workspaceLayout)) ?? defaults.workspaceLayout
     }
 }
 

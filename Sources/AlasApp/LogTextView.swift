@@ -52,6 +52,7 @@ struct LogTextView: NSViewRepresentable {
     let searchQuery: String
     let activeMatchIndex: Int
     let clearToken: Int
+    var isDarkSurface: Bool = false
     @Binding var matchCount: Int
     @Binding var stats: LogTerminalStats
     let onRevealErrorDir: @MainActor (String) -> Void
@@ -66,8 +67,8 @@ struct LogTextView: NSViewRepresentable {
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = .textBackgroundColor
+        scrollView.drawsBackground = false
+        scrollView.backgroundColor = .clear
 
         let storage = NSTextStorage()
         let layoutManager = NSLayoutManager()
@@ -96,11 +97,11 @@ struct LogTextView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.textContainerInset = NSSize(width: 8, height: 10)
-        textView.drawsBackground = true
-        textView.backgroundColor = .textBackgroundColor
+        textView.textContainerInset = NSSize(width: 12, height: 12)
+        textView.drawsBackground = false
+        textView.backgroundColor = .clear
         textView.font = context.coordinator.baseFont
-        textView.textColor = .labelColor
+        textView.textColor = isDarkSurface ? NSColor.white.withAlphaComponent(0.92) : .labelColor
 
         scrollView.documentView = textView
         context.coordinator.attach(textView: textView)
@@ -119,6 +120,7 @@ struct LogTextView: NSViewRepresentable {
             searchQuery: searchQuery,
             activeMatchIndex: activeMatchIndex,
             clearToken: clearToken,
+            isDarkSurface: isDarkSurface,
             onRevealErrorDir: onRevealErrorDir
         )
         coordinator.applyConfig()
@@ -202,8 +204,10 @@ struct LogTextView: NSViewRepresentable {
             let previous = appliedConfig
             appliedConfig = config
             if !didInitialRebuild || config.filter != previous.filter || config.clearToken != previous.clearToken
+                || config.isDarkSurface != previous.isDarkSurface
                 || (previous.paused && !config.paused) {
                 didInitialRebuild = true
+                textView?.textColor = defaultForegroundColor
                 rebuild()
                 return
             }
@@ -313,13 +317,25 @@ struct LogTextView: NSViewRepresentable {
             )
         }
 
+        private var defaultForegroundColor: NSColor {
+            config.isDarkSurface
+                ? NSColor(srgbRed: 0.92, green: 0.94, blue: 0.97, alpha: 1.0)
+                : NSColor(srgbRed: 0.11, green: 0.13, blue: 0.17, alpha: 1.0)
+        }
+
+        private var defaultBackgroundColor: NSColor {
+            config.isDarkSurface
+                ? NSColor(srgbRed: 0.085, green: 0.095, blue: 0.115, alpha: 1.0)
+                : NSColor(srgbRed: 0.985, green: 0.988, blue: 0.995, alpha: 1.0)
+        }
+
         private func attributes(for style: ANSIStyle) -> [NSAttributedString.Key: Any] {
             var attrs: [NSAttributedString.Key: Any] = [:]
             attrs[.font] = font(bold: style.bold, italic: style.italic)
-            var foreground = style.foreground.map { nsColor($0) } ?? NSColor.labelColor
+            var foreground = style.foreground.map { nsColor($0) } ?? defaultForegroundColor
             var background = style.background.map { nsColor($0) }
             if style.inverse {
-                let swappedForeground = background ?? NSColor.textBackgroundColor
+                let swappedForeground = background ?? defaultBackgroundColor
                 let swappedBackground = foreground
                 foreground = swappedForeground
                 background = swappedBackground
@@ -351,7 +367,7 @@ struct LogTextView: NSViewRepresentable {
             }
             result.append(NSAttributedString(
                 string: "\n",
-                attributes: [.font: baseFont, .foregroundColor: NSColor.labelColor]
+                attributes: [.font: baseFont, .foregroundColor: defaultForegroundColor]
             ))
             return result
         }
@@ -507,6 +523,7 @@ struct TerminalConfig: Equatable {
     var searchQuery: String = ""
     var activeMatchIndex: Int = 0
     var clearToken: Int = 0
+    var isDarkSurface: Bool = false
     var onRevealErrorDir: (@MainActor (String) -> Void)?
 
     static func == (lhs: TerminalConfig, rhs: TerminalConfig) -> Bool {
@@ -516,6 +533,7 @@ struct TerminalConfig: Equatable {
             && lhs.searchQuery == rhs.searchQuery
             && lhs.activeMatchIndex == rhs.activeMatchIndex
             && lhs.clearToken == rhs.clearToken
+            && lhs.isDarkSurface == rhs.isDarkSurface
     }
 }
 

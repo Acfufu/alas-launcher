@@ -26,6 +26,16 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(prod.notifyOnepush)
         XCTAssertFalse(prod.useDevResources)
         XCTAssertNil(prod.devResourcesPath)
+        XCTAssertEqual(prod.appearanceMode, .system)
+        XCTAssertEqual(prod.backgroundMaterial, .liquidGlass)
+        XCTAssertEqual(prod.glassTranslucency, DesignMath.defaultTranslucency, accuracy: 0.0001)
+        XCTAssertTrue(prod.rimGlintEnabled)
+        XCTAssertFalse(prod.terminalTranslucentBackground)
+        XCTAssertFalse(prod.terminalForceDarkSurface)
+        XCTAssertFalse(prod.floatingStatusPillEnabled)
+        XCTAssertFalse(prod.notchIslandHUDEnabled)
+        XCTAssertFalse(prod.desktopWidgetEnabled)
+        XCTAssertEqual(prod.workspaceLayout, .default)
 
         let dev = AppSettings.defaults(profile: .dev)
         XCTAssertEqual(dev.port, 22367)
@@ -123,6 +133,10 @@ final class AppSettingsTests: XCTestCase {
             "logRetentionDays", "logSizeLimitGB",
             "notifyEnabled", "notifySchedulerDeath", "notifyTaskComplete", "notifyEmulatorEvents",
             "notifyOnepush", "shellLogLevel", "useDevResources", "devResourcesPath",
+            "appearanceMode", "backgroundMaterial", "glassTranslucency", "rimGlintEnabled",
+            "terminalTranslucentBackground", "terminalForceDarkSurface",
+            "floatingStatusPillEnabled", "notchIslandHUDEnabled", "desktopWidgetEnabled",
+            "workspaceLayout",
         ]
         XCTAssertEqual(Set(object.keys), expectedKeys)
         XCTAssertEqual(object["language"] as? String, "en-US")

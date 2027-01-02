@@ -14,6 +14,8 @@ private struct LogSourceState {
 
 struct LogTerminalView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.alasTheme) private var theme
+    @Environment(\.locale) private var locale
     @State private var alasState = LogSourceState()
     @State private var shellState = LogSourceState()
     @FocusState private var searchFocused: Bool
@@ -49,9 +51,10 @@ struct LogTerminalView: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(spacing: 0) {
-            toolbar
-            Divider()
+        let canvasShape = RoundedRectangle(cornerRadius: AlasRadius.card, style: .continuous)
+        VStack(spacing: 10) {
+            controlBar
+
             LogTextView(
                 store: currentStore,
                 filter: currentState.filter,
@@ -60,6 +63,7 @@ struct LogTerminalView: View {
                 searchQuery: currentState.searchQuery,
                 activeMatchIndex: currentState.activeMatchIndex,
                 clearToken: currentState.clearToken,
+                isDarkSurface: theme.terminalSurfaceIsDark,
                 matchCount: stateBinding(\.matchCount),
                 stats: stateBinding(\.stats),
                 onRevealErrorDir: { errorDir in
@@ -67,13 +71,31 @@ struct LogTerminalView: View {
                 }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
+            .background(theme.terminalCanvasColor, in: canvasShape)
+            .clipShape(canvasShape)
+            .overlay {
+                canvasShape.strokeBorder(
+                    theme.terminalSurfaceIsDark
+                        ? Color.white.opacity(0.12)
+                        : theme.cardBorder,
+                    lineWidth: 1.0
+                )
+                .allowsHitTesting(false)
+            }
+            .shadow(
+                color: Color.black.opacity(theme.isDark ? 0.22 : 0.06),
+                radius: 6,
+                x: 0,
+                y: 2
+            )
+
             statusBar
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .sheet(item: $model.errorScreenshotPreview) { preview in
             ErrorScreenshotSheet(preview: preview)
         }
-        .background(Color(nsColor: .textBackgroundColor))
         .onChange(of: currentState.searchQuery) { _, _ in
             setActiveMatchIndex(0)
         }
@@ -91,50 +113,82 @@ struct LogTerminalView: View {
         }
     }
 
-    // MARK: Toolbar
+    // MARK: Floating Optical Control Bar
 
-    private var toolbar: some View {
+    private var controlBar: some View {
         @Bindable var model = model
-        return HStack(spacing: 10) {
-            Picker(selection: $model.terminalLogSource) {
-                Text(verbatim: "ALAS").tag(TerminalLogSource.alas)
-                Text("Shell").tag(TerminalLogSource.shell)
-            } label: {
-                Text(verbatim: "ALAS | Shell")
+        return AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 10, enablesRimGlint: false) {
+            HStack(spacing: 10) {
+                AlasSegmentedPillBar(
+                    items: [
+                        AlasSegmentedPillItem(id: TerminalLogSource.alas, title: "ALAS"),
+                        AlasSegmentedPillItem(
+                            id: TerminalLogSource.shell,
+                            title: String(localized: LocalizedStringResource("Shell", locale: locale))
+                        ),
+                    ],
+                    selection: $model.terminalLogSource
+                )
+
+                Picker("Level", selection: stateBinding(\.filter)) {
+                    Text("ALL").tag(LogLevelFilter.all)
+                    Text(verbatim: "INFO").tag(LogLevelFilter.info)
+                    Text(verbatim: "WARNING").tag(LogLevelFilter.warning)
+                    Text(verbatim: "ERROR").tag(LogLevelFilter.error)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 224)
+                .help("Filter by minimum log level")
+
+                searchField
+
+                Spacer(minLength: 4)
+
+                AlasGlassControlGroup(spacing: 6) {
+                    surfaceStyleMenu
+                    pauseButton
+                    followButton
+
+                    Button {
+                        model.clearCurrentLogView()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .help("Clear the log view buffer")
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 140)
-
-            Picker("Level", selection: stateBinding(\.filter)) {
-                Text("ALL").tag(LogLevelFilter.all)
-                Text(verbatim: "INFO").tag(LogLevelFilter.info)
-                Text(verbatim: "WARNING").tag(LogLevelFilter.warning)
-                Text(verbatim: "ERROR").tag(LogLevelFilter.error)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 250)
-            .help("Filter by minimum log level")
-
-            searchField
-
-            Spacer(minLength: 8)
-
-            pauseButton
-            followButton
-
-            Button {
-                model.clearCurrentLogView()
-            } label: {
-                Image(systemName: "trash")
-            }
-            .buttonStyle(.glass)
-            .help("Clear the log view buffer")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.bar)
+    }
+
+    private var surfaceStyleMenu: some View {
+        Menu {
+            Toggle(
+                "Translucent terminal background",
+                isOn: Binding(
+                    get: { model.settings.terminalTranslucentBackground },
+                    set: { newValue in
+                        model.updateSettings { $0.terminalTranslucentBackground = newValue }
+                    }
+                )
+            )
+            Toggle(
+                "Force dark terminal surface",
+                isOn: Binding(
+                    get: { model.settings.terminalForceDarkSurface },
+                    set: { newValue in
+                        model.updateSettings { $0.terminalForceDarkSurface = newValue }
+                    }
+                )
+            )
+        } label: {
+            Image(systemName: theme.terminalSurfaceIsDark ? "rectangle.inset.filled" : "rectangle.on.rectangle")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help("Terminal surface options")
     }
 
     @ViewBuilder
@@ -146,6 +200,7 @@ struct LogTerminalView: View {
                 Label("Resume", systemImage: "play.fill")
             }
             .buttonStyle(.glassProminent)
+            .controlSize(.small)
             .tint(.orange)
             .help("Resume live log output")
         } else {
@@ -155,6 +210,7 @@ struct LogTerminalView: View {
                 Label("Pause", systemImage: "pause.fill")
             }
             .buttonStyle(.glass)
+            .controlSize(.small)
             .help("Pause the view (ring buffer keeps collecting)")
         }
     }
@@ -168,6 +224,7 @@ struct LogTerminalView: View {
                 Label("Follow", systemImage: "arrow.down.to.line.compact")
             }
             .buttonStyle(.glassProminent)
+            .controlSize(.small)
             .help("Auto-scroll to the newest line (on)")
         } else {
             Button {
@@ -176,6 +233,7 @@ struct LogTerminalView: View {
                 Label("Follow", systemImage: "arrow.down.to.line")
             }
             .buttonStyle(.glass)
+            .controlSize(.small)
             .help("Auto-scroll to the newest line (off)")
         }
     }
@@ -183,17 +241,17 @@ struct LogTerminalView: View {
     private var searchField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
             TextField("Search logs (⌘F)", text: stateBinding(\.searchQuery))
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
-                .frame(minWidth: 150, idealWidth: 210, maxWidth: 280)
+                .frame(minWidth: 120, idealWidth: 180, maxWidth: 240)
             if !currentState.searchQuery.isEmpty {
                 Text(verbatim: currentState.matchCount == 0
                     ? "0/0"
                     : "\(min(currentState.activeMatchIndex + 1, currentState.matchCount))/\(currentState.matchCount)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(currentState.matchCount == 0 ? .red : .secondary)
+                    .foregroundStyle(currentState.matchCount == 0 ? theme.semanticText(.destructive) : theme.secondaryText)
                     .fixedSize()
                 Button {
                     guard currentState.matchCount > 0 else { return }
@@ -221,7 +279,7 @@ struct LogTerminalView: View {
                     stateBinding(\.searchQuery).wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.secondaryText)
                 }
                 .buttonStyle(.borderless)
                 .help("Clear search")
@@ -234,36 +292,35 @@ struct LogTerminalView: View {
             .frame(width: 0, height: 0)
             .opacity(0)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.nestedSurfaceFill, in: Capsule())
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(searchFocused ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08))
+            Capsule()
+                .strokeBorder(searchFocused ? Color.accentColor.opacity(0.75) : theme.cardBorder, lineWidth: 0.75)
         )
     }
 
     private var statusBar: some View {
-        HStack(spacing: 12) {
-            Text("\(currentState.stats.displayed) shown · \(currentState.stats.ring) buffered · cap 10,000")
-                .monospacedDigit()
-            if currentState.stats.dropped > 0 {
-                Text("· \(currentState.stats.dropped) evicted")
+        AlasOpticalCard(cornerRadius: AlasRadius.nestedCard, padding: 8, enablesRimGlint: false) {
+            HStack(spacing: 12) {
+                Text("\(currentState.stats.displayed) shown · \(currentState.stats.ring) buffered · cap 10,000")
                     .monospacedDigit()
-                    .foregroundStyle(.orange)
+                if currentState.stats.dropped > 0 {
+                    Text("· \(currentState.stats.dropped) evicted")
+                        .monospacedDigit()
+                        .foregroundStyle(theme.semanticText(.warning))
+                }
+                if currentState.paused {
+                    Label("Paused — view frozen, ring keeps buffering", systemImage: "pause.circle.fill")
+                        .foregroundStyle(theme.semanticText(.warning))
+                }
+                Spacer()
+                Text("Click a log/error/<ts> path to preview screenshots")
+                    .foregroundStyle(theme.tertiaryText)
             }
-            if currentState.paused {
-                Label("Paused — view frozen, ring keeps buffering", systemImage: "pause.circle.fill")
-                    .foregroundStyle(.orange)
-            }
-            Spacer()
-            Text("Click a log/error/<ts> path to preview screenshots")
-                .foregroundStyle(.tertiary)
+            .font(.caption)
+            .foregroundStyle(theme.secondaryText)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(.bar)
     }
 }

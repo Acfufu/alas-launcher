@@ -109,13 +109,17 @@ struct SelectOption: Identifiable {
     var id: String { key }
 }
 
-// MARK: - DynamicSettingsView
+// MARK: - DynamicSettingsView (Symmetric Dual Optical Cards + Menu Pill Bar + Search)
 
 struct DynamicSettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
+
     @State private var selectedMenuKey: String?
     @State private var selectedTask: String?
+    @State private var searchQuery = ""
+    @State private var showTaskRail = true
     @State private var edits: [String: JSONValue] = [:]
     @State private var textDrafts: [String: String] = [:]
     @State private var parseErrors: [String: String] = [:]
@@ -139,6 +143,10 @@ struct DynamicSettingsView: View {
 
     private var isToolPage: Bool {
         selectedMenu?.page == "tool" || selectedMenuKey == "Tool"
+    }
+
+    private var trimmedQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
@@ -177,32 +185,32 @@ struct DynamicSettingsView: View {
         }
     }
 
-    // MARK: Header + columns
+    // MARK: Content Layout
 
     private func content(_ schemaModel: SchemaModel) -> some View {
-        VStack(spacing: 0) {
-            headerBar(schemaModel)
-            Divider()
+        VStack(spacing: AlasSpacing.related) {
+            topControlCard(schemaModel)
+
             if isReadOnly {
-                bannerRow(
-                    icon: "lock.fill",
-                    tint: .orange,
+                AlasAlertBanner(
+                    symbol: "lock.fill",
+                    tone: .warning,
                     message: String(localized: LocalizedStringResource("This instance is read-only (X-Alas-Read-Only). Config edits are disabled.", locale: locale))
                 )
             }
             if let saveMessage {
-                bannerRow(icon: "checkmark.circle.fill", tint: .green, message: saveMessage)
+                AlasAlertBanner(symbol: "checkmark.circle.fill", tone: .success, message: saveMessage)
             }
             if let saveError {
-                bannerRow(icon: "exclamationmark.triangle.fill", tint: .red, message: saveError)
+                AlasAlertBanner(symbol: "exclamationmark.triangle.fill", tone: .destructive, message: saveError)
             }
             if let validation {
                 validationBanner(validation)
             }
             if let configError = model.configError {
-                bannerRow(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: .yellow,
+                AlasAlertBanner(
+                    symbol: "exclamationmark.triangle.fill",
+                    tone: .warning,
                     message: String(localized: LocalizedStringResource("Config refresh failed: \(configError). Showing schema defaults where values are missing.", locale: locale))
                 )
             }
@@ -211,77 +219,130 @@ struct DynamicSettingsView: View {
                     .progressViewStyle(.linear)
                     .controlSize(.small)
             }
-            HStack(spacing: 0) {
-                taskListColumn(schemaModel)
-                Divider()
+
+            HStack(alignment: .top, spacing: AlasSpacing.related) {
+                if showTaskRail {
+                    taskRailCard(schemaModel)
+                }
                 formArea(schemaModel)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
-    private func headerBar(_ schemaModel: SchemaModel) -> some View {
-        HStack(spacing: 12) {
-            Picker("Menu", selection: Binding(
-                get: { selectedMenuKey ?? "" },
-                set: { newKey in
-                    selectedMenuKey = newKey
-                    selectedTask = schemaModel.menus.first(where: { $0.key == newKey })?.tasks.first
-                }
-            )) {
-                ForEach(schemaModel.menus) { menu in
-                    Text(model.localizedMenuName(menu.key)).tag(menu.key)
-                }
-            }
-            .pickerStyle(.menu)
-            .frame(width: 180)
-            .labelsHidden()
+    // MARK: Top Menu Pill Bar + Search + Save Cluster
 
-            Text("Instance: \(model.selectedInstance)")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if let server = model.schema?.server, !server.isEmpty {
-                Text("Server: \(server)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
-            }
-            Spacer(minLength: 8)
-            if !edits.isEmpty {
-                Text(edits.count == 1 ? "\(edits.count) unsaved change" : "\(edits.count) unsaved changes")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.orange)
-            }
-            Button("Revert") {
-                edits.removeAll()
-                textDrafts.removeAll()
-                parseErrors.removeAll()
-                validation = nil
-                saveError = nil
-                saveMessage = nil
-            }
-            .buttonStyle(.glass)
-            .disabled((edits.isEmpty && textDrafts.isEmpty) || isSaving)
-
-            Button {
-                Task { await save() }
-            } label: {
-                HStack(spacing: 6) {
-                    if isSaving {
-                        ProgressView().controlSize(.small)
-                    }
-                    Text("Save Changes")
-                }
-            }
-            .buttonStyle(.glassProminent)
-            .disabled(edits.isEmpty || !parseErrors.isEmpty || isSaving || isReadOnly)
-            .help(saveDisabledReason)
+    private func topControlCard(_ schemaModel: SchemaModel) -> some View {
+        let menuItems = schemaModel.menus.map { menu in
+            AlasSegmentedPillItem(
+                id: menu.key,
+                title: model.localizedMenuName(menu.key)
+            )
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
+        let menuBinding = Binding<String>(
+            get: { selectedMenuKey ?? schemaModel.menus.first?.key ?? "" },
+            set: { newKey in
+                selectedMenuKey = newKey
+                selectedTask = schemaModel.menus.first(where: { $0.key == newKey })?.tasks.first
+            }
+        )
+
+        return AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 10, enablesRimGlint: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            showTaskRail.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.squares.left")
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .help("Toggle task list")
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        AlasSegmentedPillBar(items: menuItems, selection: menuBinding)
+                    }
+
+                    searchBox
+                }
+
+                HStack(spacing: 10) {
+                    AlasInfoChip("Instance", model.selectedInstance)
+                    if let server = model.schema?.server, !server.isEmpty {
+                        AlasInfoChip("Server", server)
+                    }
+                    Spacer(minLength: 8)
+                    if !edits.isEmpty {
+                        AlasStatusBadge(
+                            edits.count == 1
+                                ? String(localized: LocalizedStringResource("\(edits.count) unsaved change", locale: locale))
+                                : String(localized: LocalizedStringResource("\(edits.count) unsaved changes", locale: locale)),
+                            tone: .warning,
+                            showDot: true
+                        )
+                    }
+                    AlasGlassControlGroup(spacing: 6) {
+                        Button("Revert") {
+                            edits.removeAll()
+                            textDrafts.removeAll()
+                            parseErrors.removeAll()
+                            validation = nil
+                            saveError = nil
+                            saveMessage = nil
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled((edits.isEmpty && textDrafts.isEmpty) || isSaving)
+
+                        Button {
+                            Task { await save() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if isSaving {
+                                    ProgressView().controlSize(.mini)
+                                }
+                                Text("Save Changes")
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .disabled(edits.isEmpty || !parseErrors.isEmpty || isSaving || isReadOnly)
+                        .help(saveDisabledReason)
+                    }
+                }
+            }
+        }
+    }
+
+    private var searchBox: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption)
+                .foregroundStyle(theme.secondaryText)
+            TextField("Filter tasks & fields…", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.callout)
+                .frame(width: 170)
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.secondaryText)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(theme.nestedSurfaceFill, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(theme.cardBorder, lineWidth: 0.75)
+        }
     }
 
     private var saveDisabledReason: String {
@@ -292,83 +353,164 @@ struct DynamicSettingsView: View {
         return String(localized: LocalizedStringResource("PATCH changed fields to /api/v1/instances/\(model.selectedInstance)/config", locale: locale))
     }
 
-    private func taskListColumn(_ schemaModel: SchemaModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let menu = selectedMenu {
-                Text(model.localizedMenuName(menu.key))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
-                if menu.tasks.isEmpty {
-                    Text("No tasks in this menu")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(12)
-                } else {
-                    List(selection: Binding(
-                        get: { selectedTask ?? "" },
-                        set: { selectedTask = $0 }
-                    )) {
-                        ForEach(menu.tasks, id: \.self) { task in
-                            HStack(spacing: 6) {
-                                Text(model.localizedTaskName(task))
-                                    .lineLimit(1)
-                                Spacer(minLength: 2)
-                                if isTaskRunning(task) {
-                                    Circle()
-                                        .fill(Color.green)
-                                        .frame(width: 6, height: 6)
-                                        .help("Running")
-                                }
-                            }
-                            .tag(task)
-                        }
-                    }
-                    .listStyle(.sidebar)
-                }
-            } else {
-                Text("No menu entries in schema")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(12)
+    // MARK: Left Symmetric Optical Task Rail
+
+    private func filteredTasks(in menu: SchemaMenuGroup, schemaModel: SchemaModel) -> [String] {
+        guard !trimmedQuery.isEmpty else { return menu.tasks }
+        return menu.tasks.filter { task in
+            taskMatchesQuery(task, schemaModel: schemaModel, query: trimmedQuery)
+        }
+    }
+
+    private func taskMatchesQuery(_ task: String, schemaModel: SchemaModel, query: String) -> Bool {
+        if task.localizedCaseInsensitiveContains(query)
+            || model.localizedTaskName(task).localizedCaseInsensitiveContains(query) {
+            return true
+        }
+        for group in schemaModel.visibleGroups(task: task) {
+            if groupMatchesQuery(schemaModel, task: task, group: group, query: query) {
+                return true
             }
         }
-        .frame(width: 230)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .controlBackgroundColor))
+        return false
     }
+
+    private func groupMatchesQuery(_ schemaModel: SchemaModel, task: String, group: String, query: String) -> Bool {
+        let info = model.localizedGroupInfo(group)
+        if group.localizedCaseInsensitiveContains(query)
+            || (info.name?.localizedCaseInsensitiveContains(query) ?? false)
+            || (info.help?.localizedCaseInsensitiveContains(query) ?? false) {
+            return true
+        }
+        return schemaModel.fields(task: task, group: group)
+            .filter { !$0.isHidden }
+            .contains { fieldMatchesQuery($0, query: query) }
+    }
+
+    private func fieldMatchesQuery(_ item: SchemaFieldSpec, query: String) -> Bool {
+        let info = model.localizedField(item.group, item.field)
+        return item.field.localizedCaseInsensitiveContains(query)
+            || (info.name?.localizedCaseInsensitiveContains(query) ?? false)
+            || (info.help?.localizedCaseInsensitiveContains(query) ?? false)
+    }
+
+    private func taskRailCard(_ schemaModel: SchemaModel) -> some View {
+        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 10, enablesRimGlint: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let menu = selectedMenu {
+                    let tasks = filteredTasks(in: menu, schemaModel: schemaModel)
+                    HStack {
+                        Text(model.localizedMenuName(menu.key))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(theme.secondaryText)
+                        Spacer()
+                        Text(verbatim: "\(tasks.count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(theme.tertiaryText)
+                    }
+                    .padding(.horizontal, 6)
+
+                    AlasSoftSeparator()
+
+                    if tasks.isEmpty {
+                        Text("No tasks in this menu")
+                            .font(.callout)
+                            .foregroundStyle(theme.secondaryText)
+                            .padding(8)
+                        Spacer(minLength: 0)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 3) {
+                                ForEach(tasks, id: \.self) { task in
+                                    let isSelected = (selectedTask == task)
+                                    let running = isTaskRunning(task)
+                                    Button {
+                                        selectedTask = task
+                                    } label: {
+                                        HStack(spacing: 7) {
+                                            Circle()
+                                                .fill(running ? theme.semanticDot(.success) : Color.clear)
+                                                .frame(width: 6.5, height: 6.5)
+                                            Text(model.localizedTaskName(task))
+                                                .font(.callout.weight(isSelected ? .semibold : .regular))
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            if hasEdits(forTask: task) {
+                                                Circle()
+                                                    .fill(Color.orange)
+                                                    .frame(width: 6, height: 6)
+                                            }
+                                        }
+                                        .foregroundStyle(isSelected ? Color.white : .primary)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6.5)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(
+                                            isSelected ? Color.accentColor : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: AlasRadius.chip, style: .continuous)
+                                        )
+                                        .contentShape(RoundedRectangle(cornerRadius: AlasRadius.chip, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text("No menu entries in schema")
+                        .font(.callout)
+                        .foregroundStyle(theme.secondaryText)
+                        .padding(8)
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(width: 224)
+    }
+
+    private func hasEdits(forTask task: String) -> Bool {
+        let prefix = "\(task)."
+        return edits.keys.contains { $0.hasPrefix(prefix) }
+    }
+
+    // MARK: Right Form Area
 
     private func formArea(_ schemaModel: SchemaModel) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: AlasSpacing.inset) {
                 if isToolPage, let task = selectedTask {
                     toolControls(task: task)
                 }
                 if let task = selectedTask {
-                    let groups = schemaModel.visibleGroups(task: task)
+                    let allGroups = schemaModel.visibleGroups(task: task)
+                    let groups = trimmedQuery.isEmpty
+                        ? allGroups
+                        : allGroups.filter { groupMatchesQuery(schemaModel, task: task, group: $0, query: trimmedQuery) }
                     if groups.isEmpty {
-                        Text("No configurable fields for \(model.localizedTaskName(task)).")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 24)
+                        AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 24) {
+                            Text("No configurable fields for \(model.localizedTaskName(task)).")
+                                .font(.callout)
+                                .foregroundStyle(theme.secondaryText)
+                        }
                     } else {
                         ForEach(groups, id: \.self) { group in
                             groupSection(schemaModel, task: task, group: group)
                         }
                     }
                 } else {
-                    Text("Select a task on the left.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 24)
+                    AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 24) {
+                        Text("Select a task on the left.")
+                            .font(.callout)
+                            .foregroundStyle(theme.secondaryText)
+                    }
                 }
             }
-            .padding(18)
-            .frame(maxWidth: 1040, alignment: .leading)
+            .padding(.bottom, 16)
+            .frame(maxWidth: 1060, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private func isTaskRunning(_ task: String) -> Bool {
@@ -379,31 +521,44 @@ struct DynamicSettingsView: View {
         return task == "Alas" || task == (instance.mod ?? "alas")
     }
 
-    // MARK: Group / field sections
+    // MARK: Group / Field Sections (FinderX SettingsUI Rhythm)
 
     private func groupSection(_ schemaModel: SchemaModel, task: String, group: String) -> some View {
-        let fields = schemaModel.fields(task: task, group: group).filter { !$0.isHidden }
+        let allFields = schemaModel.fields(task: task, group: group).filter { !$0.isHidden }
         let info = model.localizedGroupInfo(group)
+        let groupHeaderMatches = !trimmedQuery.isEmpty && (
+            group.localizedCaseInsensitiveContains(trimmedQuery)
+                || (info.name?.localizedCaseInsensitiveContains(trimmedQuery) ?? false)
+        )
+        let fields = (trimmedQuery.isEmpty || groupHeaderMatches)
+            ? allFields
+            : allFields.filter { fieldMatchesQuery($0, query: trimmedQuery) }
         let title = info.name ?? group
-        return VStack(alignment: .leading, spacing: 10) {
+
+        return VStack(alignment: .leading, spacing: 7) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                 if let help = info.help, !help.isEmpty {
                     Text(help)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(fields) { item in
-                    fieldRow(item)
+            .padding(.horizontal, 4)
+
+            AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(fields.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 {
+                            AlasSoftSeparator()
+                                .padding(.vertical, 8)
+                        }
+                        fieldRow(item)
+                    }
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
         }
     }
 
@@ -427,20 +582,20 @@ struct DynamicSettingsView: View {
                         if item.type == "lock" || item.type == "state" {
                             Text("Managed by ALAS runtime (read-only)")
                                 .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(theme.tertiaryText)
                         }
                     }
-                    .frame(minWidth: 220, alignment: .trailing)
+                    .frame(minWidth: 210, alignment: .trailing)
                 }
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.semanticText(.destructive))
                     .textSelection(.enabled)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder
@@ -458,19 +613,19 @@ struct DynamicSettingsView: View {
                 if locked {
                     Image(systemName: "lock.fill")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.secondaryText)
                         .help("Read-only")
                 }
             }
             if label != original {
                 Text(original)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(theme.tertiaryText)
             }
             if let help, !help.isEmpty {
                 Text(help)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.secondaryText)
                     .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -495,7 +650,7 @@ struct DynamicSettingsView: View {
         default:
             Text(currentValue(for: item).displayText.isEmpty ? "—" : currentValue(for: item).displayText(locale: locale))
                 .font(.callout.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: 320, alignment: .trailing)
@@ -529,7 +684,7 @@ struct DynamicSettingsView: View {
             TextField("", text: textBinding(for: item, kind: kind))
                 .textFieldStyle(.roundedBorder)
                 .font(.callout.monospaced())
-                .frame(width: kind == .string ? 280 : 140)
+                .frame(width: kind == .string ? 260 : 136)
                 .disabled(!editable)
                 .help(placeholder(for: item))
             if kind != .string {
@@ -544,10 +699,12 @@ struct DynamicSettingsView: View {
         TextEditor(text: textBinding(for: item, kind: .string))
             .font(.callout.monospaced())
             .frame(minHeight: 72, maxHeight: 150)
-            .padding(2)
+            .padding(4)
+            .scrollContentBackground(.hidden)
+            .background(theme.nestedSurfaceFill, in: RoundedRectangle(cornerRadius: AlasRadius.chip, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(Color.primary.opacity(0.14))
+                RoundedRectangle(cornerRadius: AlasRadius.chip, style: .continuous)
+                    .strokeBorder(theme.cardBorder)
             )
             .disabled(!editable)
     }
@@ -559,56 +716,59 @@ struct DynamicSettingsView: View {
         let running = model.runningFunction
         let isThisToolRunning = alive && running == task
         let busy = model.toolActionInFlight != nil
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Label("Tool Task Control", systemImage: "wrench.and.screwdriver")
-                    .font(.headline)
-                Spacer()
-                if let inFlight = model.toolActionInFlight {
-                    ProgressView().controlSize(.small)
-                    Text(inFlight).font(.caption).foregroundStyle(.secondary)
+        return AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Label("Tool Task Control", systemImage: "wrench.and.screwdriver")
+                        .font(.headline)
+                    Spacer()
+                    if let inFlight = model.toolActionInFlight {
+                        ProgressView().controlSize(.small)
+                        Text(inFlight).font(.caption).foregroundStyle(theme.secondaryText)
+                    }
                 }
-            }
-            HStack(spacing: 10) {
-                Text(verbatim: "running_func: \(running ?? "nil")")
-                    .font(.callout.monospaced())
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    Task { await model.startTool(function: task) }
-                } label: {
-                    Label("Start \(task)", systemImage: "play.fill")
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(alive || !model.bridgeReachable || busy)
-                .help(alive
-                      ? "Another function is already running (running_func = \(running ?? "—")). Stop it first."
-                      : "Start tool task \(task)")
+                HStack(spacing: 10) {
+                    Text(verbatim: "running_func: \(running ?? "nil")")
+                        .font(.callout.monospaced())
+                        .foregroundStyle(theme.secondaryText)
+                    Spacer()
+                    AlasGlassControlGroup(spacing: 6) {
+                        Button {
+                            Task { await model.startTool(function: task) }
+                        } label: {
+                            Label("Start \(task)", systemImage: "play.fill")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.small)
+                        .disabled(alive || !model.bridgeReachable || busy)
+                        .help(alive
+                              ? "Another function is already running (running_func = \(running ?? "—")). Stop it first."
+                              : "Start tool task \(task)")
 
-                Button {
-                    Task { await model.stopTool(function: task) }
-                } label: {
-                    Label("Stop \(task)", systemImage: "stop.fill")
+                        Button {
+                            Task { await model.stopTool(function: task) }
+                        } label: {
+                            Label("Stop \(task)", systemImage: "stop.fill")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!isThisToolRunning || busy)
+                        .help(isThisToolRunning
+                              ? "Stop tool task \(task)"
+                              : "Disabled: running_func is not \(task). Tool stops are guarded so the main scheduler loop is never killed.")
+                    }
                 }
-                .buttonStyle(.glass)
-                .disabled(!isThisToolRunning || busy)
-                .help(isThisToolRunning
-                      ? "Stop tool task \(task)"
-                      : "Disabled: running_func is not \(task). Tool stops are guarded so the main scheduler loop is never killed.")
+                if let error = model.toolActionError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(theme.semanticText(.destructive))
+                        .textSelection(.enabled)
+                }
+                Text("Tool tasks are separate from the main scheduler loop. Stop only sends a func-scoped request when running_func equals this tool; starting the scheduler is blocked while a tool is running.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
             }
-            if let error = model.toolActionError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-            }
-            Text("Tool tasks are separate from the main scheduler loop. Stop only sends a func-scoped request when running_func equals this tool; starting the scheduler is blocked while a tool is running.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 
     // MARK: Value helpers
@@ -869,147 +1029,144 @@ struct DynamicSettingsView: View {
         }
     }
 
-    // MARK: Banners & states
-
-    private func bannerRow(icon: String, tint: Color, message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundStyle(tint)
-            Text(message)
-                .font(.callout)
-                .textSelection(.enabled)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.1))
-        .overlay(alignment: .bottom) { Divider() }
-    }
+    // MARK: Validation & fallback states
 
     private func validationBanner(_ response: ConfigPatchResponse) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !response.valid.isEmpty {
-                Label(response.valid.count == 1 ? "Accepted \(response.valid.count) field." : "Accepted \(response.valid.count) fields.", systemImage: "checkmark.circle.fill")
+        let hasErrors = !response.invalid.isEmpty || !response.errors.isEmpty
+        return AlasOpticalCard(cornerRadius: AlasRadius.nestedCard, padding: 10, enablesRimGlint: false) {
+            VStack(alignment: .leading, spacing: 4) {
+                if !response.valid.isEmpty {
+                    Label(response.valid.count == 1 ? "Accepted \(response.valid.count) field." : "Accepted \(response.valid.count) fields.", systemImage: "checkmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(theme.semanticText(.success))
+                }
+                if hasErrors {
+                    Label(
+                        response.invalid.count == 1 ? "Rejected \(response.invalid.count) field" : "Rejected \(response.invalid.count) fields",
+                        systemImage: "xmark.octagon.fill"
+                    )
                     .font(.callout)
-                    .foregroundStyle(.green)
-            }
-            if !response.invalid.isEmpty || !response.errors.isEmpty {
-                Label(
-                    response.invalid.count == 1 ? "Rejected \(response.invalid.count) field" : "Rejected \(response.invalid.count) fields",
-                    systemImage: "xmark.octagon.fill"
-                )
-                .font(.callout)
-                .foregroundStyle(.red)
-                let keys = Array(Set(response.invalid).union(response.errors.keys)).sorted()
-                ForEach(keys, id: \.self) { key in
-                    Text(verbatim: "\(key): \(response.errors[key] ?? String(localized: LocalizedStringResource("invalid value", locale: locale)))")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
+                    .foregroundStyle(theme.semanticText(.destructive))
+                    let keys = Array(Set(response.invalid).union(response.errors.keys)).sorted()
+                    ForEach(keys, id: \.self) { key in
+                        Text(verbatim: "\(key): \(response.errors[key] ?? String(localized: LocalizedStringResource("invalid value", locale: locale)))")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(theme.semanticText(.destructive))
+                            .textSelection(.enabled)
+                    }
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background((response.invalid.isEmpty && response.errors.isEmpty ? Color.green : Color.red).opacity(0.08))
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var loadingState: some View {
         VStack(spacing: 10) {
             ProgressView()
             Text("Loading schema and config for `\(model.selectedInstance)`…")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(theme.secondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var offlineState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bolt.horizontal.circle")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Engine is not running")
-                .font(.title3.weight(.semibold))
-            Text("Task settings come from the live bridge (schema + i18n + config). Start the engine to load them.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        VStack {
+            AlasOpticalCard(cornerRadius: AlasRadius.panelOuter, padding: 28) {
+                VStack(spacing: 12) {
+                    Image(systemName: "bolt.horizontal.circle")
+                        .font(.system(size: 40))
+                        .foregroundStyle(theme.secondaryText)
+                    Text("Engine is not running")
+                        .font(.title3.weight(.semibold))
+                    Text("Task settings come from the live bridge (schema + i18n + config). Start the engine to load them.")
+                        .foregroundStyle(theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        Task { await model.startEngine() }
+                    } label: {
+                        Label("Start Engine", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(model.phase.isBusy)
+                }
                 .frame(maxWidth: 420)
-            Button {
-                Task { await model.startEngine() }
-            } label: {
-                Label("Start Engine", systemImage: "play.fill")
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
-            .disabled(model.phase.isBusy)
+            .frame(maxWidth: 480)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var missingInstanceState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "tray")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("No instance `\(model.selectedInstance)` found")
-                .font(.title3.weight(.semibold))
-            Text("The bridge reports no configured instances under \(model.paths.configDir.path). Create or import an instance, then refresh.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 460)
-            HStack(spacing: 10) {
-                Button("Refresh") {
-                    Task {
-                        await model.refreshInstances()
-                        await model.loadSchemaAndConfig(force: true)
+        VStack {
+            AlasOpticalCard(cornerRadius: AlasRadius.panelOuter, padding: 28) {
+                VStack(spacing: 12) {
+                    Image(systemName: "tray")
+                        .font(.system(size: 40))
+                        .foregroundStyle(theme.secondaryText)
+                    Text("No instance `\(model.selectedInstance)` found")
+                        .font(.title3.weight(.semibold))
+                    Text("The bridge reports no configured instances under \(model.paths.configDir.path). Create or import an instance, then refresh.")
+                        .foregroundStyle(theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                    AlasGlassControlGroup(spacing: 8) {
+                        Button("Refresh") {
+                            Task {
+                                await model.refreshInstances()
+                                await model.loadSchemaAndConfig(force: true)
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button("Restart Engine") {
+                            Task { await model.restartEngine() }
+                        }
+                        .buttonStyle(.glass)
+                        .disabled(model.phase.isBusy)
                     }
                 }
-                .buttonStyle(.glassProminent)
-                Button("Restart Engine") {
-                    Task { await model.restartEngine() }
-                }
-                .buttonStyle(.glass)
-                .disabled(model.phase.isBusy)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: 520)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorState(title: LocalizedStringKey, message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.orange)
-            Text(title)
-                .font(.title3.weight(.semibold))
-            Text(message)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .textSelection(.enabled)
+        VStack {
+            AlasOpticalCard(cornerRadius: AlasRadius.panelOuter, padding: 28) {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(theme.semanticText(.warning))
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                    Text(message)
+                        .foregroundStyle(theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                    AlasGlassControlGroup(spacing: 8) {
+                        Button("Retry") {
+                            Task {
+                                await model.refreshInstances()
+                                await model.loadSchemaAndConfig(force: true)
+                                syncSelection()
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        if !model.isBridgeRunning {
+                            Button("Start Engine") {
+                                Task { await model.startEngine() }
+                            }
+                            .buttonStyle(.glass)
+                            .disabled(model.phase.isBusy)
+                        }
+                    }
+                }
                 .frame(maxWidth: 480)
-            HStack(spacing: 10) {
-                Button("Retry") {
-                    Task {
-                        await model.refreshInstances()
-                        await model.loadSchemaAndConfig(force: true)
-                        syncSelection()
-                    }
-                }
-                .buttonStyle(.glassProminent)
-                if !model.isBridgeRunning {
-                    Button("Start Engine") {
-                        Task { await model.startEngine() }
-                    }
-                    .buttonStyle(.glass)
-                    .disabled(model.phase.isBusy)
-                }
+                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: 540)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -287,6 +287,72 @@
         }
       }
     },
+    "2-Pane Split": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2ペイン分割"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双栏分屏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙欄分割"
+          }
+        }
+      }
+    },
+    "3-Pane Workspace": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3ペインワークスペース"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三窗格工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三窗格工作台"
+          }
+        }
+      }
+    },
+    "4-Pane Grid": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4ペイングリッド"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四宫格工作台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四宮格工作台"
+          }
+        }
+      }
+    },
     "<Resources/mcp/mcp_server.py missing from bundle>": {
       "localizations": {
         "ja": {
@@ -397,24 +463,24 @@
         }
       }
     },
-    "ANE model weights are missing": {
+    "ANE model weights are missing — Expected %@. The engine will fall back to CPU OCR until the weights are installed under %@/azur_lane/.": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "ANE モデルの重みがありません"
+            "state": "translated",
+            "value": "ANE モデル重みが見つかりません — 想定パス %@。%@/azur_lane/ に重みを配置するまでエンジンは CPU OCR にフォールバックします。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "ANE 模型权重缺失"
+            "value": "缺少 ANE 模型权重 — 预期路径 %@。在将权重安装到 %@/azur_lane/ 之前，引擎将回退到 CPU OCR。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "ANE 模型權重缺少"
+            "state": "translated",
+            "value": "缺少 ANE 模型權重 — 預期路徑 %@。在將權重安裝到 %@/azur_lane/ 之前，引擎將回退到 CPU OCR。"
           }
         }
       }
@@ -485,6 +551,28 @@
         }
       }
     },
+    "AVDs %lld/%lld · OCR %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AVD %lld/%lld · OCR %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器 %lld/%lld · OCR %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器 %lld/%lld · OCR %@"
+          }
+        }
+      }
+    },
     "Accepted %lld field.": {
       "localizations": {
         "ja": {
@@ -551,6 +639,28 @@
         }
       }
     },
+    "Adjusts how strongly desktop wallpaper color breathes through Liquid Glass and Frosted Glass backdrops.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass およびすりガラス背景にデスクトップ壁紙の色味が透ける度合いを調整します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调节桌面壁纸色彩穿透液态玻璃与经典毛玻璃底板的程度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調整桌面桌布色彩穿透液態玻璃與經典毛玻璃底板的程度。"
+          }
+        }
+      }
+    },
     "Aggressive": {
       "localizations": {
         "ja": {
@@ -591,6 +701,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Alas"
+          }
+        }
+      }
+    },
+    "Alas · %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alas · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alas · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alas · %@"
           }
         }
       }
@@ -639,28 +771,6 @@
         }
       }
     },
-    "Android emulator fleet — read-only monitoring, manual control and gated self-heal": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Android エミュレーターフリート — 読み取り専用の監視、手動制御、制限付き自動復旧"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android 模拟器舰队——只读监控、手动控制与受控自愈"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Android 模擬器艦隊——唯讀監控、手動控制與受控自癒"
-          }
-        }
-      }
-    },
     "Another function is already running (running_func = %@). Stop it first.": {
       "localizations": {
         "ja": {
@@ -683,6 +793,50 @@
         }
       }
     },
+    "Appearance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観モード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外觀模式"
+          }
+        }
+      }
+    },
+    "Appearance & Companions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観とコンパニオン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观与浮层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外觀與浮層"
+          }
+        }
+      }
+    },
     "Appearance & Language": {
       "localizations": {
         "ja": {
@@ -701,6 +855,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "外觀與語言"
+          }
+        }
+      }
+    },
+    "Appearance: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外观：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外觀：%@"
           }
         }
       }
@@ -793,6 +969,28 @@
         }
       }
     },
+    "Auto (first running)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動（最初に稼働中）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（首个运行中）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動（首個執行中）"
+          }
+        }
+      }
+    },
     "Auto-detect (leave empty)": {
       "localizations": {
         "ja": {
@@ -855,6 +1053,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "自動捲動至最新一行（開）"
+          }
+        }
+      }
+    },
+    "Automatically falls back to Solid when macOS Reduce Transparency is enabled.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS の「透明度を下げる」が有効な場合、自動的に単色背景へフォールバックします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当 macOS 开启「降低透明度」时会自动回退为纯色背景。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 macOS 開啟「減少透明度」時會自動回退為純色背景。"
           }
         }
       }
@@ -1141,28 +1361,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "橋接上游 SHA"
-          }
-        }
-      }
-    },
-    "Bridge ver": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ブリッジ版"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "桥接版本"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "橋接版本"
           }
         }
       }
@@ -1497,6 +1695,28 @@
         }
       }
     },
+    "Check Log Terminal": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログターミナルで詳細を確認してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请前往日志终端查看详情"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請前往日誌終端查看詳情"
+          }
+        }
+      }
+    },
     "Clean Now": {
       "localizations": {
         "ja": {
@@ -1739,6 +1959,28 @@
         }
       }
     },
+    "Collapse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折りたたむ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收合"
+          }
+        }
+      }
+    },
     "Config refresh failed: %@. Showing schema defaults where values are missing.": {
       "localizations": {
         "ja": {
@@ -1779,6 +2021,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "衝突診斷"
+          }
+        }
+      }
+    },
+    "Connecting to %@…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ に接続中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 %@…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在連線 %@…"
           }
         }
       }
@@ -2091,28 +2355,6 @@
         }
       }
     },
-    "Create, rename, delete, import and export instance configs tracked by the bridge": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ブリッジが管理するインスタンス設定の作成・名前変更・削除・インポート・エクスポート"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建、重命名、删除、导入和导出由桥接管理的实例配置"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "新增、重新命名、刪除、匯入與匯出由橋接管理的實例設定"
-          }
-        }
-      }
-    },
     "Created instance %@": {
       "localizations": {
         "ja": {
@@ -2175,6 +2417,50 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "目前上游 SHA"
+          }
+        }
+      }
+    },
+    "Cycle Appearance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観モードを切り替え"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换明暗外观"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換明暗外觀"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダーク"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色"
           }
         }
       }
@@ -2443,6 +2729,50 @@
         }
       }
     },
+    "Desktop Companions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デスクトップコンパニオン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面浮层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面浮層"
+          }
+        }
+      }
+    },
+    "Desktop Glass Widget": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デスクトップガラスウィジェット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面贴壁纸玻璃微件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面貼桌布玻璃微件"
+          }
+        }
+      }
+    },
     "Developer": {
       "localizations": {
         "ja": {
@@ -2509,6 +2839,28 @@
         }
       }
     },
+    "Draggable always-on-top glass pill showing live task state; hover or click to expand mini controls and 1 fps emulator preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラッグ可能な最前面表示ガラスピル。タスク状況をリアルタイム表示し、クリックでミニ操作と 1 fps プレビューを展開します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可自由拖拽的置顶液态玻璃药丸，实时展示任务状态；点击展开迷你控制栏与 1 fps 模拟器预览。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可自由拖曳的置頂液態玻璃膠囊，即時顯示任務狀態；點擊展開迷你控制列與 1 fps 模擬器預覽。"
+          }
+        }
+      }
+    },
     "ERROR": {
       "localizations": {
         "ja": {
@@ -2553,6 +2905,50 @@
         }
       }
     },
+    "Emulator Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータプレビュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器預覽"
+          }
+        }
+      }
+    },
+    "Emulator Quick Controls": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータクイック操作"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器快控"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器快控"
+          }
+        }
+      }
+    },
     "Emulator control tier": {
       "localizations": {
         "ja": {
@@ -2593,6 +2989,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "模擬器事件"
+          }
+        }
+      }
+    },
+    "Emulator stopped": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エミュレータ停止中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器未运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模擬器未執行"
           }
         }
       }
@@ -2751,6 +3169,28 @@
         }
       }
     },
+    "Engine & Bridge": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジン＆ブリッジ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎与桥接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎與橋接"
+          }
+        }
+      }
+    },
     "Engine & OCR": {
       "localizations": {
         "ja": {
@@ -2813,6 +3253,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "引擎失敗：%@"
+          }
+        }
+      }
+    },
+    "Engine idle": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジン待機中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎待机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎待機"
           }
         }
       }
@@ -3081,24 +3543,24 @@
         }
       }
     },
-    "Expected %@. The engine will fall back to CPU OCR until the weights are installed under %@/azur_lane/.": {
+    "Expand": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "想定パス: %@。重みを %@/azur_lane/ に配置するまで、エンジンは CPU OCR にフォールバックします。"
+            "state": "translated",
+            "value": "展開"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "期望路径：%@。在将权重安装到 %@/azur_lane/ 之前，引擎会回退到 CPU OCR。"
+            "value": "展开"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "預期路徑：%@。在將權重安裝到 %@/azur_lane/ 之前，引擎會退回 CPU OCR。"
+            "state": "translated",
+            "value": "展開"
           }
         }
       }
@@ -3455,6 +3917,28 @@
         }
       }
     },
+    "Filter tasks & fields…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクや項目を検索…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选任务或配置项…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選任務或設定項…"
+          }
+        }
+      }
+    },
     "Fix invalid numeric values before saving.": {
       "localizations": {
         "ja": {
@@ -3521,6 +4005,28 @@
         }
       }
     },
+    "Floating Status Pill (HUD)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フローティングステータスピル (HUD)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬浮状态胶囊 (HUD)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "懸浮狀態膠囊 (HUD)"
+          }
+        }
+      }
+    },
     "Follow": {
       "localizations": {
         "ja": {
@@ -3539,6 +4045,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "跟隨"
+          }
+        }
+      }
+    },
+    "Follow Active (%@)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクティブに追従（%@）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随当前实例（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟隨目前實例（%@）"
           }
         }
       }
@@ -3565,6 +4093,28 @@
         }
       }
     },
+    "Force dark terminal surface": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナル背景を常にダークにする"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制深色终端底色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "強制深色終端底色"
+          }
+        }
+      }
+    },
     "Freed": {
       "localizations": {
         "ja": {
@@ -3583,6 +4133,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已釋放"
+          }
+        }
+      }
+    },
+    "Frosted Glass": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すりガラス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典毛玻璃"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典毛玻璃"
           }
         }
       }
@@ -3631,6 +4203,28 @@
         }
       }
     },
+    "Glass translucency": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガラスの透過度"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玻璃通透度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玻璃通透度"
+          }
+        }
+      }
+    },
     "Graceful stop via adb emu kill": {
       "localizations": {
         "ja": {
@@ -3649,6 +4243,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "透過 adb emu kill 正常停止"
+          }
+        }
+      }
+    },
+    "HUD Pill": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态胶囊"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "狀態膠囊"
           }
         }
       }
@@ -3675,6 +4291,28 @@
         }
       }
     },
+    "Hide Desktop Widget": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デスクトップウィジェットを隠す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏桌面微件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏桌面微件"
+          }
+        }
+      }
+    },
     "Hide Dock icon while running in background": {
       "localizations": {
         "ja": {
@@ -3693,6 +4331,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "背景執行時隱藏 Dock 圖示"
+          }
+        }
+      }
+    },
+    "Hide HUD Pill": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステータスピルを隠す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏状态胶囊"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏狀態膠囊"
           }
         }
       }
@@ -3780,6 +4440,28 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
+            "value": "閒置"
+          }
+        }
+      }
+    },
+    "Idle": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
             "value": "閒置"
           }
         }
@@ -4005,24 +4687,24 @@
         }
       }
     },
-    "Import…": {
+    "Independent non-activating floating panels with layered Z-Order. All start off by default and work across multiple displays without stealing focus.": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "インポート…"
+            "state": "translated",
+            "value": "フォーカスを奪わない独立フローティングパネル（階層 Z-Order 管理）。初期状態はすべてオフで、マルチディスプレイに対応します。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入…"
+            "value": "独立非激活浮层窗口，遵循分层 Z-Order 阶梯。首次默认全部关闭，支持多屏摆放且不抢占前台焦点。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "匯入…"
+            "state": "translated",
+            "value": "獨立非啟用浮層視窗，遵循分層 Z-Order 階梯。首次預設全部關閉，支援多螢幕擺放且不搶佔前景焦點。"
           }
         }
       }
@@ -4067,28 +4749,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "實例"
-          }
-        }
-      }
-    },
-    "Instance Status": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "インスタンスの状態"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实例状态"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "實例狀態"
           }
         }
       }
@@ -4181,24 +4841,24 @@
         }
       }
     },
-    "Instance: %@": {
+    "Instance unavailable": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "インスタンス: %@"
+            "state": "translated",
+            "value": "インスタンス利用不可"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实例：%@"
+            "value": "实例不可用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "實例：%@"
+            "state": "translated",
+            "value": "實例不可用"
           }
         }
       }
@@ -4291,6 +4951,28 @@
         }
       }
     },
+    "Island": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アイランド"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动岛"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靈動島"
+          }
+        }
+      }
+    },
     "Japanese (ja-JP)": {
       "localizations": {
         "ja": {
@@ -4309,6 +4991,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "日本語 (ja-JP)"
+          }
+        }
+      }
+    },
+    "Keeps the Log Terminal on a dark canvas in Light mode for stronger ANSI color contrast.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライトモードでもログターミナルをダーク背景に保ち、ANSI カラーの視認性を高めます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浅色外观下仍保持深色日志终端画布，提升 ANSI 彩色日志对比度。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在淺色外觀下仍保持深色日誌終端畫布，提升 ANSI 彩色日誌對比度。"
           }
         }
       }
@@ -4643,6 +5347,28 @@
         }
       }
     },
+    "Lets the Log Terminal canvas blend subtly with the window backdrop instead of using a high-opacity surface.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高不透明キャンバスの代わりに、ログターミナル背景をウィンドウ背景へわずかに透過させます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让日志终端正文画布随通透度滑杆轻微透出窗体底板，替代默认高不透明度承托面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓日誌終端正文畫布隨通透度滑桿輕微透出視窗底板，取代預設高不透明度承托面。"
+          }
+        }
+      }
+    },
     "Level": {
       "localizations": {
         "ja": {
@@ -4665,6 +5391,50 @@
         }
       }
     },
+    "Light": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "淺色"
+          }
+        }
+      }
+    },
+    "Liquid Glass": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liquid Glass"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "液态玻璃"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "液態玻璃"
+          }
+        }
+      }
+    },
     "Live": {
       "localizations": {
         "ja": {
@@ -4683,6 +5453,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "即時"
+          }
+        }
+      }
+    },
+    "Live Logs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライブログ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時日誌"
           }
         }
       }
@@ -4815,6 +5607,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "日誌終端"
+          }
+        }
+      }
+    },
+    "Log Terminal Canvas": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログターミナルキャンバス"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志终端画布"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日誌終端畫布"
           }
         }
       }
@@ -5061,6 +5875,28 @@
         }
       }
     },
+    "Manage": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理"
+          }
+        }
+      }
+    },
     "Manage Emulators": {
       "localizations": {
         "ja": {
@@ -5211,28 +6047,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "手動檔位——允許啟動/停止"
-          }
-        }
-      }
-    },
-    "Menu": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "メニュー"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "菜单"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "選單"
           }
         }
       }
@@ -5391,28 +6205,6 @@
         }
       }
     },
-    "Native control plane for AzurLaneAutoScript": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "AzurLaneAutoScript のネイティブコントロールプレーン"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "面向 AzurLaneAutoScript 的原生控制台"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "面向 AzurLaneAutoScript 的原生控制台"
-          }
-        }
-      }
-    },
     "New Instance": {
       "localizations": {
         "ja": {
@@ -5497,28 +6289,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "下一張截圖"
-          }
-        }
-      }
-    },
-    "No": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "いいえ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "否"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "否"
           }
         }
       }
@@ -5721,28 +6491,6 @@
         }
       }
     },
-    "No instances found in %@.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ にインスタンスが見つかりません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 %@ 中未找到实例。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "在 %@ 中找不到實例。"
-          }
-        }
-      }
-    },
     "No last-good patch bundle recorded in state/sync.json yet. Run an update to apply the patch series.": {
       "localizations": {
         "ja": {
@@ -5783,6 +6531,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "沒有即時資料流"
+          }
+        }
+      }
+    },
+    "No log lines captured yet for %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のログ行はまだありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂未捕获到 %@ 的日志输出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫未捕獲到 %@ 的日誌輸出。"
           }
         }
       }
@@ -5985,6 +6755,28 @@
         }
       }
     },
+    "Notch Dynamic Island HUD": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノッチ Dynamic Island HUD"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刘海灵动岛 HUD"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏海靈動島 HUD"
+          }
+        }
+      }
+    },
     "Nothing running": {
       "localizations": {
         "ja": {
@@ -6069,28 +6861,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "OCR"
-          }
-        }
-      }
-    },
-    "OCR %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "OCR %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OCR %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "OCR %@"
           }
         }
       }
@@ -6579,28 +7349,6 @@
         }
       }
     },
-    "Port %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ポート %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "端口 %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "連接埠 %lld"
-          }
-        }
-      }
-    },
     "Preparing data directories": {
       "localizations": {
         "ja": {
@@ -6799,6 +7547,28 @@
         }
       }
     },
+    "Queue & Control": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キュー＆操作"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "队列与控制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佇列與控制"
+          }
+        }
+      }
+    },
     "Queue is empty": {
       "localizations": {
         "ja": {
@@ -6839,6 +7609,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已排入佇列"
+          }
+        }
+      }
+    },
+    "Queued %lld · Waiting %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キュー %lld · 待機 %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队 %lld · 等待 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排隊 %lld · 等待 %lld"
           }
         }
       }
@@ -7459,6 +8251,28 @@
         }
       }
     },
+    "Reset Panel Positions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パネル位置をリセット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置浮窗位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置浮窗位置"
+          }
+        }
+      }
+    },
     "Resources directory": {
       "localizations": {
         "ja": {
@@ -7965,28 +8779,6 @@
         }
       }
     },
-    "Running Function": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "実行中の機能"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "运行中的功能"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "執行中的功能"
-          }
-        }
-      }
-    },
     "Running func": {
       "localizations": {
         "ja": {
@@ -8383,6 +9175,28 @@
         }
       }
     },
+    "Scheduler running — waiting for next task": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジューラ稼働中 — 次のタスクを待機"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调度器运行中 — 等待下一任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程器執行中 — 等待下一任務"
+          }
+        }
+      }
+    },
     "Screenshot": {
       "localizations": {
         "ja": {
@@ -8445,6 +9259,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "搜尋日誌（⌘F）"
+          }
+        }
+      }
+    },
+    "Search settings…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を検索…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋設定…"
           }
         }
       }
@@ -8647,24 +9483,24 @@
         }
       }
     },
-    "Server: %@": {
+    "Server": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "サーバー: %@"
+            "state": "translated",
+            "value": "サーバー"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "服务器：%@"
+            "value": "区服"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "伺服器：%@"
+            "state": "translated",
+            "value": "伺服器"
           }
         }
       }
@@ -8999,6 +9835,28 @@
         }
       }
     },
+    "Single Pane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シングルペイン"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单窗视图"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單窗檢視"
+          }
+        }
+      }
+    },
     "Size limit (GB)": {
       "localizations": {
         "ja": {
@@ -9021,6 +9879,28 @@
         }
       }
     },
+    "Solid": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単色"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纯色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "純色"
+          }
+        }
+      }
+    },
     "Source: %@ (%lld top-level keys)": {
       "localizations": {
         "ja": {
@@ -9039,6 +9919,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "來源：%@（%lld 個頂層鍵）"
+          }
+        }
+      }
+    },
+    "Specular rim glint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペキュラリムグリン (Rim Glint)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指针边缘微光 (Rim Glint)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指標邊緣微光 (Rim Glint)"
           }
         }
       }
@@ -9395,6 +10297,28 @@
         }
       }
     },
+    "Starting…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动中…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動中…"
+          }
+        }
+      }
+    },
     "Startup": {
       "localizations": {
         "ja": {
@@ -9413,28 +10337,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "啟動"
-          }
-        }
-      }
-    },
-    "State": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "状態"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "状态"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "狀態"
           }
         }
       }
@@ -9615,6 +10517,50 @@
         }
       }
     },
+    "Subtle radial highlight following the pointer near card rims. Automatically sleeps on idle, resize, inactive windows, or Reduce Motion.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カード縁付近でポインタに追従する繊細なハイライト。アイドル時・リサイズ・非アクティブ・視差効果を減らす設定時は自動休止します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指针靠近卡片边框时呈现细腻的径向微光反光；闲置、缩放、窗口失焦或开启「减弱动态效果」时自动休眠。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指標靠近卡片邊框時呈現細膩的徑向微光反光；閒置、縮放、視窗失焦或開啟「減少動態效果」時自動休眠。"
+          }
+        }
+      }
+    },
+    "Summary": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サマリー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实例概览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實例概覽"
+          }
+        }
+      }
+    },
     "Switch %@ to headless failed: %@": {
       "localizations": {
         "ja": {
@@ -9769,6 +10715,28 @@
         }
       }
     },
+    "Task Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクキュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務佇列"
+          }
+        }
+      }
+    },
     "Task Settings": {
       "localizations": {
         "ja": {
@@ -9787,6 +10755,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "任務設定"
+          }
+        }
+      }
+    },
+    "Task completed (%@)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスク完了（%@）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已完成（%@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務已完成（%@）"
           }
         }
       }
@@ -9831,6 +10821,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "任務設定來自執行中的橋接（schema + i18n + 設定）。啟動引擎後載入。"
+          }
+        }
+      }
+    },
+    "Terminal surface options": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナル背景オプション"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端画布样式选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終端畫布樣式選項"
           }
         }
       }
@@ -9967,6 +10979,28 @@
         }
       }
     },
+    "Theme & Material": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマとマテリアル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主题与材质"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主題與材質"
+          }
+        }
+      }
+    },
     "This instance is read-only (X-Alas-Read-Only). Config edits are disabled.": {
       "localizations": {
         "ja": {
@@ -10099,6 +11133,50 @@
         }
       }
     },
+    "Toggle task list": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクリストを表示/非表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开/收起任务列表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開/收合任務列表"
+          }
+        }
+      }
+    },
+    "Tool": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツール"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具"
+          }
+        }
+      }
+    },
     "Tool Running — Stop in Task Settings": {
       "localizations": {
         "ja": {
@@ -10165,28 +11243,6 @@
         }
       }
     },
-    "Tool task running: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ツールタスク実行中: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "工具任务运行中：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "工具任務執行中：%@"
-          }
-        }
-      }
-    },
     "Tool tasks are separate from the main scheduler loop. Stop only sends a func-scoped request when running_func equals this tool; starting the scheduler is blocked while a tool is running.": {
       "localizations": {
         "ja": {
@@ -10209,6 +11265,50 @@
         }
       }
     },
+    "Top-center / notch-aligned glass HUD that stays compact when idle and expands on errors, task completions, or hover.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノッチまたは画面上部中央に沿うガラス HUD。通常時はコンパクトで、エラー・完了・ホバー時に展開します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "贴合刘海或屏幕顶部居中的玻璃灵动岛，平时精简收拢，异常、任务完成或悬停时平滑展开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼合瀏海或螢幕頂部居中的玻璃靈動島，平時精簡收攏，異常、任務完成或懸停時平滑展開。"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合計"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总计"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "總計"
+          }
+        }
+      }
+    },
     "Traditional Chinese (zh-TW)": {
       "localizations": {
         "ja": {
@@ -10227,6 +11327,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "繁體中文 (zh-TW)"
+          }
+        }
+      }
+    },
+    "Translucent terminal background": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半透明ターミナル背景"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明终端背景"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明終端背景"
           }
         }
       }
@@ -10451,28 +11573,6 @@
         }
       }
     },
-    "Upstream": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "アップストリーム"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上游"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "上游"
-          }
-        }
-      }
-    },
     "Upstream %@ · bridge %@": {
       "localizations": {
         "ja": {
@@ -10557,28 +11657,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "上游同步失敗"
-          }
-        }
-      }
-    },
-    "Upstream sync, patch bundle and conflict diagnostics": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "アップストリーム同期、パッチバンドル、競合診断"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上游同步、补丁包与冲突诊断"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "上游同步、補丁包與衝突診斷"
           }
         }
       }
@@ -10715,6 +11793,28 @@
         }
       }
     },
+    "Ver": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "ja": {
@@ -10825,6 +11925,28 @@
         }
       }
     },
+    "Waiting (%lld)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機中（%lld）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待中（%lld）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待中（%lld）"
+          }
+        }
+      }
+    },
     "Waiting for adb serial…": {
       "localizations": {
         "ja": {
@@ -10913,6 +12035,28 @@
         }
       }
     },
+    "Wallpaper-layer translucent status card beneath normal app windows showing progress and upcoming tasks.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常ウィンドウの下（デスクトップ層）に配置する半透明ステータスカード。進捗と予定タスクを表示します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于桌面壁纸层（普通窗口之下）的通透状态卡片，随时查看挂机进度与即将执行的任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於桌面桌布層（普通視窗之下）的通透狀態卡片，隨時檢視掛機進度與即將執行的任務。"
+          }
+        }
+      }
+    },
     "When off, the engine stays stopped until you press Start Engine.": {
       "localizations": {
         "ja": {
@@ -10979,6 +12123,50 @@
         }
       }
     },
+    "Widget": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウィジェット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面微件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面微件"
+          }
+        }
+      }
+    },
+    "Window backdrop material": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウィンドウ背景マテリアル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗体底板材质"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視窗底板材質"
+          }
+        }
+      }
+    },
     "Windowed": {
       "localizations": {
         "ja": {
@@ -11001,46 +12189,46 @@
         }
       }
     },
-    "Working…": {
+    "Workspace": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "処理中…"
+            "state": "translated",
+            "value": "ワークスペース"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "处理中…"
+            "value": "多窗格工作台"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "處理中…"
+            "state": "translated",
+            "value": "多窗格工作台"
           }
         }
       }
     },
-    "Yes": {
+    "Workspace Layout": {
       "localizations": {
         "ja": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "はい"
+            "state": "translated",
+            "value": "ワークスペースレイアウト"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "是"
+            "value": "工作区布局"
           }
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "是"
+            "state": "translated",
+            "value": "工作區佈局"
           }
         }
       }
@@ -11503,28 +12691,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "缺少"
-          }
-        }
-      }
-    },
-    "mod: %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "mod: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mod: %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "mod: %@"
           }
         }
       }
@@ -12009,28 +13175,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "template 為唯讀"
-          }
-        }
-      }
-    },
-    "tier %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ティア %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "档位 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "檔位 %@"
           }
         }
       }
