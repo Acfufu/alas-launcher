@@ -49,8 +49,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var emulatorDefaultHeadless: Bool
     /// Allow the one-click windowed/headless mode switch.
     public var emulatorQuickSwitch: Bool
-    /// Auto-restart headless AVDs after long uptime while ALAS is idle.
-    public var emulatorIdleRestart: Bool
+    /// Idle auto-restart trigger tier for headless AVDs.
+    public var emulatorIdleRestartMode: EmulatorIdleRestartMode
     /// Log retention window in days.
     public var logRetentionDays: Int
     /// Log retention size budget in GB.
@@ -88,7 +88,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         emulatorControlTier: EmulatorControlTier = .manual,
         emulatorDefaultHeadless: Bool = false,
         emulatorQuickSwitch: Bool = false,
-        emulatorIdleRestart: Bool = true,
+        emulatorIdleRestartMode: EmulatorIdleRestartMode = .standard,
         logRetentionDays: Int = 14,
         logSizeLimitGB: Double = 5.0,
         notifyEnabled: Bool = true,
@@ -112,7 +112,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.emulatorControlTier = emulatorControlTier
         self.emulatorDefaultHeadless = emulatorDefaultHeadless
         self.emulatorQuickSwitch = emulatorQuickSwitch
-        self.emulatorIdleRestart = emulatorIdleRestart
+        self.emulatorIdleRestartMode = emulatorIdleRestartMode
         self.logRetentionDays = logRetentionDays
         self.logSizeLimitGB = logSizeLimitGB
         self.notifyEnabled = notifyEnabled
@@ -146,7 +146,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case emulatorControlTier
         case emulatorDefaultHeadless
         case emulatorQuickSwitch
-        case emulatorIdleRestart
+        case emulatorIdleRestartMode
         case logRetentionDays
         case logSizeLimitGB
         case notifyEnabled
@@ -157,6 +157,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case shellLogLevel
         case useDevResources
         case devResourcesPath
+    }
+
+    /// Pre-tier storage key (`emulatorIdleRestart: Bool`), read-only.
+    private enum LegacyCodingKeys: String, CodingKey {
+        case emulatorIdleRestart
     }
 
     public init(from decoder: Decoder) throws {
@@ -182,7 +187,14 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.emulatorControlTier = (try? container.decodeIfPresent(EmulatorControlTier.self, forKey: .emulatorControlTier)) ?? defaults.emulatorControlTier
         self.emulatorDefaultHeadless = (try? container.decodeIfPresent(Bool.self, forKey: .emulatorDefaultHeadless)) ?? defaults.emulatorDefaultHeadless
         self.emulatorQuickSwitch = (try? container.decodeIfPresent(Bool.self, forKey: .emulatorQuickSwitch)) ?? defaults.emulatorQuickSwitch
-        self.emulatorIdleRestart = (try? container.decodeIfPresent(Bool.self, forKey: .emulatorIdleRestart)) ?? defaults.emulatorIdleRestart
+        if let mode = try? container.decodeIfPresent(EmulatorIdleRestartMode.self, forKey: .emulatorIdleRestartMode) {
+            self.emulatorIdleRestartMode = mode
+        } else if let legacy = try? decoder.container(keyedBy: LegacyCodingKeys.self),
+                  let enabled = try? legacy.decodeIfPresent(Bool.self, forKey: .emulatorIdleRestart) {
+            self.emulatorIdleRestartMode = enabled ? .conservative : .off
+        } else {
+            self.emulatorIdleRestartMode = defaults.emulatorIdleRestartMode
+        }
         if let days = try? container.decodeIfPresent(Int.self, forKey: .logRetentionDays), days >= 1 {
             self.logRetentionDays = days
         } else {

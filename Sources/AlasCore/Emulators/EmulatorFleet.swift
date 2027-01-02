@@ -22,9 +22,17 @@ public actor EmulatorFleet {
     private var opInFlight = false
     private var healState: [String: HealTrack] = [:]
     private var expectedStops: [String: Date] = [:]
-    /// First-observation anchors for the idle-uptime guardian, keyed by AVD
-    /// name and stamped with the observed qemu pid (a new pid restarts the clock).
-    private var idleAnchors: [String: (pid: Int32?, since: Date)] = [:]
+    private struct IdleAnchor {
+        var pid: Int32?
+        var since: Date
+        var activeSeconds: TimeInterval = 0
+        var lastActivitySample: Date?
+    }
+
+    /// First-observation anchors for the idle-restart guardian, keyed by AVD
+    /// name and stamped with the observed qemu pid (a new pid restarts the
+    /// uptime clock and clears accumulated ALAS-active time).
+    private var idleAnchors: [String: IdleAnchor] = [:]
     private var selfHealTask: Task<Void, Never>?
     private var selfHealGeneration: UUID?
     private var stateContinuations: [UUID: AsyncStream<FleetSnapshot>.Continuation] = [:]
@@ -134,7 +142,7 @@ public actor EmulatorFleet {
             let runningFlag = qemu != nil || serials[name] != nil
             if runningFlag {
                 if let anchor = idleAnchors[name], anchor.pid == qemu?.pid { continue }
-                idleAnchors[name] = (pid: qemu?.pid, since: observedNow)
+                idleAnchors[name] = IdleAnchor(pid: qemu?.pid, since: observedNow)
             } else {
                 idleAnchors.removeValue(forKey: name)
             }
@@ -260,19 +268,41 @@ public actor EmulatorFleet {
         try await switchModeWith(avd: avd, targetHeadless: targetHeadless, pre: pre)
     }
 
-    // MARK: Idle-uptime maintenance
+    // MARK: Idle maintenance
 
-    /// Running headless AVDs continuously observed for at least
-    /// `policy.idleRestartThreshold` since their current qemu pid appeared.
+    /// Feed one ALAS activity sample (`true` while a task runs or a tool is
+    /// executing) into the guardian. Active wall time accrues per AVD anchor,
+    /// capped per sample, and resets with the qemu pid.
+    public func recordIdleActivity(active: Bool) {
+        let observedNow = now()
+        for (name, var anchor) in idleAnchors {
+            if active, let last = anchor.lastActivitySample {
+                let delta = observedNow.timeIntervalSince(last)
+                anchor.activeSeconds += min(max(0, delta), EmulatorIdlePolicy.activitySampleCap)
+            }
+            anchor.lastActivitySample = observedNow
+            idleAnchors[name] = anchor
+        }
+    }
+
+    /// Running headless AVDs eligible under the configured
+    /// `EmulatorIdleRestartMode`: `.conservative` needs uptime ≥
+    /// `policy.idleRestartThreshold`; `.standard`/`.aggressive` need cumulative
+    /// ALAS-active time ≥ the mode's threshold, with the same uptime fallback.
     /// Anchors are refreshed by `refresh()`; windowed AVDs are never eligible.
     public func idleRestartCandidates() -> [String] {
+        let mode = settingsProvider().emulatorIdleRestartMode
+        guard mode.isEnabled else { return [] }
         let observedNow = now()
         return snapshot.avds.compactMap { avd in
             guard avd.running, avd.mode == .headless,
-                  let anchor = idleAnchors[avd.name],
-                  observedNow.timeIntervalSince(anchor.since) >= policy.idleRestartThreshold
+                  let anchor = idleAnchors[avd.name]
             else { return nil }
-            return avd.name
+            let uptimeDue = observedNow.timeIntervalSince(anchor.since) >= policy.idleRestartThreshold
+            if let activeThreshold = mode.activeThreshold {
+                return anchor.activeSeconds >= activeThreshold || uptimeDue ? avd.name : nil
+            }
+            return uptimeDue ? avd.name : nil
         }
     }
 
@@ -285,7 +315,7 @@ public actor EmulatorFleet {
         defer { releasePermit() }
 
         let settings = settingsProvider()
-        guard settings.emulatorIdleRestart else { throw EmulatorFleetError.idleRestartDisabled }
+        guard settings.emulatorIdleRestartMode.isEnabled else { throw EmulatorFleetError.idleRestartDisabled }
         let tier = ControlTier(settings.emulatorControlTier)
         guard tier.allowsManualControl else { throw EmulatorFleetError.readOnly }
         let scan = await scanProcesses()
@@ -350,7 +380,7 @@ public actor EmulatorFleet {
             setHalt(name: avd)
             throw EmulatorFleetError.fromBlockReason(reason) ?? .maaendMutex
         }
-        guard freshSettings.emulatorIdleRestart else {
+        guard freshSettings.emulatorIdleRestartMode.isEnabled else {
             setHalt(name: avd)
             throw EmulatorFleetError.idleRestartDisabled
         }

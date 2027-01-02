@@ -214,7 +214,9 @@ public struct EmulatorFleetPolicy: Sendable, Equatable {
     public var switchStopPoll: TimeInterval = 0.3
     /// `switchMode`: settle delay after exit before relaunch.
     public var switchPostExitSettle: TimeInterval = 0.3
-    /// Uptime before the idle-restart guardian relaunches a headless AVD.
+    /// Uptime before the idle-restart guardian relaunches a headless AVD:
+    /// the sole trigger for `.conservative` and the fallback for the
+    /// active-time tiers.
     public var idleRestartThreshold: TimeInterval = 6 * 3600
 
     public init() {}

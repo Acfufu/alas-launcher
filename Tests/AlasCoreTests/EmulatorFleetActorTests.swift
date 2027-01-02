@@ -1156,7 +1156,7 @@ final class EmulatorFleetActorTests: XCTestCase {
             port: 5554,
             serial: "emulator-5554"
         ))
-        disabled.settings.update { $0.emulatorIdleRestart = false }
+        disabled.settings.update { $0.emulatorIdleRestartMode = .off }
         await assertFleetError(.idleRestartDisabled) {
             try await disabled.fleet.idleRestart(avd: "Azurelane")
         }
@@ -1182,5 +1182,87 @@ final class EmulatorFleetActorTests: XCTestCase {
             try await stopped.fleet.idleRestart(avd: "Azurelane")
         }
         XCTAssertEqual(stopped.control.killCount(), 0)
+    }
+
+    func testIdleRestartActiveTiersAccumulateActivityAndResetWithPid() async throws {
+        var policy = EmulatorFleetPolicy()
+        policy.idleRestartThreshold = 6 * 3600
+        let h = try makeHarness(tier: .manual, maaend: false, policy: policy)
+        h.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        h.settings.update { $0.emulatorIdleRestartMode = .aggressive }
+        _ = await h.fleet.refresh()
+
+        // Idle ticks do not accrue active time.
+        await h.fleet.recordIdleActivity(active: false)
+        h.clock.advance(60)
+        await h.fleet.recordIdleActivity(active: false)
+        var candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        // 29 active minutes (29 × 60s samples) stay below the 30 min tier.
+        await h.fleet.recordIdleActivity(active: true)
+        for _ in 0..<29 {
+            h.clock.advance(60)
+            await h.fleet.recordIdleActivity(active: true)
+        }
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        // The 30th active minute crosses the aggressive threshold.
+        h.clock.advance(60)
+        await h.fleet.recordIdleActivity(active: true)
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, ["Azurelane"])
+
+        // Standard tier (60 min) is not yet satisfied by 30 min of activity.
+        h.settings.update { $0.emulatorIdleRestartMode = .standard }
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        // Conservative ignores activity and only triggers on uptime.
+        h.settings.update { $0.emulatorIdleRestartMode = .conservative }
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+
+        // A new qemu pid clears accumulated activity and restarts the uptime anchor.
+        h.settings.update { $0.emulatorIdleRestartMode = .aggressive }
+        h.control.configure(name: "Azurelane") { state in
+            state.pid = 9999
+        }
+        _ = await h.fleet.refresh()
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
+    }
+
+    func testIdleRestartActiveTiersKeepUptimeFallbackAndOffHasNoCandidates() async throws {
+        var policy = EmulatorFleetPolicy()
+        policy.idleRestartThreshold = 60
+        let h = try makeHarness(tier: .manual, maaend: false, policy: policy)
+        h.control.upsert(FakeAVDState(
+            name: "Azurelane",
+            running: true,
+            headless: true,
+            port: 5554,
+            serial: "emulator-5554"
+        ))
+        h.settings.update { $0.emulatorIdleRestartMode = .standard }
+        _ = await h.fleet.refresh()
+
+        // Active tiers keep the uptime threshold as fallback even with no activity.
+        h.clock.advance(60)
+        _ = await h.fleet.refresh()
+        var candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, ["Azurelane"])
+
+        // Off disables candidates entirely.
+        h.settings.update { $0.emulatorIdleRestartMode = .off }
+        candidates = await h.fleet.idleRestartCandidates()
+        XCTAssertEqual(candidates, [])
     }
 }

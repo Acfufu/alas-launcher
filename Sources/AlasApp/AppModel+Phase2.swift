@@ -261,16 +261,18 @@ extension AppModel {
         }
     }
 
-    /// Uptime-maintenance guardian driven by the always-active 15s refresh
-    /// loop (the self-heal poller is dormant below `selfheal`). Acts only when
-    /// the auto-restart switch is on, the tier permits manual control, no
+    /// Idle-restart guardian driven by the always-active 15s refresh loop
+    /// (the self-heal poller is dormant below `selfheal`). Every tick feeds
+    /// the fleet's activity accumulator (task running or tool executing); the
+    /// tier threshold is evaluated in `idleRestartCandidates()`. Acts only
+    /// when the tier is enabled, the control tier permits manual control, no
     /// instance runs a tool, and the scheduler is quiet (nothing running or
     /// due, nearest waiting task at least `scheduleHeadroom` away) for
     /// `requiredQuietTicks` consecutive ticks (~30s). A failed attempt blocks
     /// that AVD until the next quiet window.
     func evaluateIdleRestart() async {
         let tier = ControlTier(settings.emulatorControlTier)
-        guard settings.emulatorIdleRestart, tier.allowsManualControl else {
+        guard settings.emulatorIdleRestartMode.isEnabled, tier.allowsManualControl else {
             idleQuietStreak = 0
             idleRestartBlockedAVDs.removeAll()
             return
@@ -278,6 +280,7 @@ extension AppModel {
         let toolRunning = instances.contains { instance in
             instance.alive && !Self.isMainLoopFunction(instance.runningFunc, mod: instance.mod)
         }
+        await emulatorFleet.recordIdleActivity(active: toolRunning || scheduler?.current != nil)
         let quiet = !toolRunning && EmulatorIdlePolicy.isScheduleQuiet(scheduler: scheduler, now: Date())
         guard quiet else {
             idleQuietStreak = 0

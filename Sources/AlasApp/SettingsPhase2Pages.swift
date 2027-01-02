@@ -59,13 +59,18 @@ struct EmulatorSettingsPage: View {
             }
 
             Section("Idle maintenance") {
-                Toggle("Auto-restart idle headless emulators", isOn: Binding(
-                    get: { model.settings.emulatorIdleRestart },
+                Picker("Idle restart tier", selection: Binding(
+                    get: { model.settings.emulatorIdleRestartMode },
                     set: { newValue in
-                        model.updateSettings { $0.emulatorIdleRestart = newValue }
+                        model.updateSettings { $0.emulatorIdleRestartMode = newValue }
                     }
-                ))
-                Text("Restarts a headless AVD after 6 hours of uptime when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.")
+                )) {
+                    Text("Off").tag(EmulatorIdleRestartMode.off)
+                    Text("Conservative").tag(EmulatorIdleRestartMode.conservative)
+                    Text("Standard").tag(EmulatorIdleRestartMode.standard)
+                    Text("Aggressive").tag(EmulatorIdleRestartMode.aggressive)
+                }
+                Text(idleRestartDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -115,6 +120,19 @@ struct EmulatorSettingsPage: View {
             return String(localized: LocalizedStringResource("Manual control plus automatic crash revival (guarded by the 300s crash-loop breaker).",
                 locale: locale
             ))
+        }
+    }
+
+    private var idleRestartDescription: String {
+        switch model.settings.emulatorIdleRestartMode {
+        case .off:
+            return String(localized: LocalizedStringResource("Idle auto-restart is disabled.", locale: locale))
+        case .conservative:
+            return String(localized: LocalizedStringResource("Restarts a headless AVD after 6 hours of uptime when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.", locale: locale))
+        case .standard:
+            return String(localized: LocalizedStringResource("Restarts a headless AVD after 60 minutes of accumulated ALAS activity (or 6 hours of uptime) when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.", locale: locale))
+        case .aggressive:
+            return String(localized: LocalizedStringResource("Restarts a headless AVD after 30 minutes of accumulated ALAS activity (or 6 hours of uptime) when no ALAS task is running and the next scheduled task is at least 15 minutes away. Windowed AVDs are never restarted.", locale: locale))
         }
     }
 }

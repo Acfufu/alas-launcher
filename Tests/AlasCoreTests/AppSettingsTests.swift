@@ -16,7 +16,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(prod.emulatorControlTier, .manual)
         XCTAssertFalse(prod.emulatorDefaultHeadless)
         XCTAssertFalse(prod.emulatorQuickSwitch)
-        XCTAssertTrue(prod.emulatorIdleRestart)
+        XCTAssertEqual(prod.emulatorIdleRestartMode, .standard)
         XCTAssertEqual(prod.logRetentionDays, 14)
         XCTAssertEqual(prod.logSizeLimitGB, 5.0)
         XCTAssertTrue(prod.notifyEnabled)
@@ -41,6 +41,17 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(EmulatorControlTier.manual.rawValue, "manual")
         XCTAssertEqual(EmulatorControlTier.selfheal.rawValue, "selfheal")
         XCTAssertEqual(EmulatorControlTier.allCases, [.readonly, .manual, .selfheal])
+        XCTAssertEqual(EmulatorIdleRestartMode.allCases, [.off, .conservative, .standard, .aggressive])
+        XCTAssertEqual(EmulatorIdleRestartMode.off.rawValue, "off")
+        XCTAssertEqual(EmulatorIdleRestartMode.conservative.rawValue, "conservative")
+        XCTAssertEqual(EmulatorIdleRestartMode.standard.rawValue, "standard")
+        XCTAssertEqual(EmulatorIdleRestartMode.aggressive.rawValue, "aggressive")
+        XCTAssertFalse(EmulatorIdleRestartMode.off.isEnabled)
+        XCTAssertTrue(EmulatorIdleRestartMode.conservative.isEnabled)
+        XCTAssertNil(EmulatorIdleRestartMode.off.activeThreshold)
+        XCTAssertNil(EmulatorIdleRestartMode.conservative.activeThreshold)
+        XCTAssertEqual(EmulatorIdleRestartMode.standard.activeThreshold, 60 * 60)
+        XCTAssertEqual(EmulatorIdleRestartMode.aggressive.activeThreshold, 30 * 60)
     }
 
     func testAtomicSaveLoadRoundTripAndPermissions() throws {
@@ -60,7 +71,7 @@ final class AppSettingsTests: XCTestCase {
         settings.emulatorControlTier = .selfheal
         settings.emulatorDefaultHeadless = true
         settings.emulatorQuickSwitch = true
-        settings.emulatorIdleRestart = false
+        settings.emulatorIdleRestartMode = .aggressive
         settings.logRetentionDays = 30
         settings.logSizeLimitGB = 12.5
         settings.notifyEnabled = false
@@ -108,7 +119,7 @@ final class AppSettingsTests: XCTestCase {
         let expectedKeys: Set<String> = [
             "language", "autoStartEngine", "launchAtLogin", "ocrBackend", "uvPath", "port",
             "autoUpdateUpstream", "closeToTray", "hideDockInBackground", "emulatorControlTier",
-            "emulatorDefaultHeadless", "emulatorQuickSwitch", "emulatorIdleRestart",
+            "emulatorDefaultHeadless", "emulatorQuickSwitch", "emulatorIdleRestartMode",
             "logRetentionDays", "logSizeLimitGB",
             "notifyEnabled", "notifySchedulerDeath", "notifyTaskComplete", "notifyEmulatorEvents",
             "notifyOnepush", "shellLogLevel", "useDevResources", "devResourcesPath",
@@ -119,6 +130,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(object["port"] as? Int, 22367)
         XCTAssertEqual(object["ocrBackend"] as? String, "cpu")
         XCTAssertEqual(object["emulatorControlTier"] as? String, "manual")
+        XCTAssertEqual(object["emulatorIdleRestartMode"] as? String, "standard")
         XCTAssertEqual(object["logSizeLimitGB"] as? Double, 5.0)
         XCTAssertEqual(object["autoStartEngine"] as? Bool, true)
         XCTAssertEqual(object["useDevResources"] as? Bool, false)
@@ -250,6 +262,31 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(boundary.port, 65535)
         XCTAssertEqual(boundary.logRetentionDays, 1)
         XCTAssertEqual(boundary.logSizeLimitGB, 0.5)
+    }
+
+    func testLegacyIdleRestartBoolMigratesToTier() throws {
+        let workspace = try TestWorkspace(label: "settings-idle-tier")
+        let store = AppSettingsStore(fileURL: workspace.path("state/settings.json"), profile: .dev)
+
+        // Legacy `emulatorIdleRestart: true` → conservative (6h uptime).
+        try writeFile(store.fileURL, "{\"emulatorIdleRestart\": true}")
+        XCTAssertEqual(store.load().emulatorIdleRestartMode, .conservative)
+
+        // Legacy `emulatorIdleRestart: false` → off.
+        try writeFile(store.fileURL, "{\"emulatorIdleRestart\": false}")
+        XCTAssertEqual(store.load().emulatorIdleRestartMode, .off)
+
+        // Explicit tier wins over the legacy key.
+        try writeFile(store.fileURL, "{\"emulatorIdleRestartMode\": \"aggressive\", \"emulatorIdleRestart\": true}")
+        XCTAssertEqual(store.load().emulatorIdleRestartMode, .aggressive)
+
+        // Unknown tier without legacy key falls back to the default.
+        try writeFile(store.fileURL, "{\"emulatorIdleRestartMode\": \"turbo\"}")
+        XCTAssertEqual(store.load().emulatorIdleRestartMode, .standard)
+
+        // Wrong-typed legacy value falls back to the default too.
+        try writeFile(store.fileURL, "{\"emulatorIdleRestart\": \"yes\"}")
+        XCTAssertEqual(store.load().emulatorIdleRestartMode, .standard)
     }
 
     func testStoreFromPathsUsesProfileSettingsFile() throws {
