@@ -4,22 +4,51 @@
 
 [![CI](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-lightgrey.svg)](#快速开始)
 
-![ALAS Launcher 概览主窗口：任务泳道、引擎状态与模拟器控制（SwiftUI 原生界面）](assets/readme/swift-overview-zh.webp)
+![ALAS Launcher 概览主窗口：Bento 状态卡、调度器队列与自适应模拟器卡片（SwiftUI 原生界面）](assets/readme/swift-overview-zh.webp)
 
-给在 macOS 26 上运行 ALAS 的人：原生 SwiftUI + AppKit 界面替代旧 Tauri/WebView 壳，自动完成「准备 Python 环境 → 同步上游并应用最小补丁 → 启动本地桥接 → 原生控制」整条链路，并提供菜单栏浮窗与模拟器舰队管理。本仓库是上游多平台启动器 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 的 macOS 原生重写（GPLv3 衍生）：所有上游改动收敛在 `patches/`（最小补丁队列），同步失败可原子回滚。当前仅支持 macOS 26+（已在 Apple Silicon / macOS 27.3 验证）；预编译包见 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases)（ad-hoc 签名、未公证，仅 arm64），也可用 Xcode 与 uv 本机构建。
+给在 macOS 26 上运行 ALAS 的人：原生 SwiftUI + AppKit 界面替代旧 Tauri/WebView 壳，自动完成「准备 Python 环境 → 同步上游并应用最小补丁 → 启动本地桥接 → 原生控制」整条链路。界面采用 macOS 26 光学设计语言（`Liquid Glass` / `Frosted Glass` / `Solid` 三档材质与透明度调节），提供 1/2/3/4 分栏工作区、多实例标签条、固定侧栏独立设置窗、菜单栏浮窗、三款默认关闭的桌面伴侣组件与模拟器舰队管理。本仓库是上游多平台启动器 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 的 macOS 原生重写（GPLv3 衍生）：所有上游改动收敛在 `patches/`（最小补丁序列），同步失败可原子回滚。当前仅支持 macOS 26+（已在 Apple Silicon / macOS 27.3 验证）；预编译包见 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases)（ad-hoc 签名、未公证，仅 arm64），也可用 Xcode 与 uv 本机构建。
 
-<p align="center"><img src="assets/readme/swift-tray-zh.webp" width="56%" alt="菜单栏浮窗：ALAS 调度器状态、任务列表与启停开关"></p>
+## 界面预览
+
+**任务设置** — 原生表单驱动的 ALAS 配置，按任务分类筛选、还原与保存。
+
+![任务设置：委托（Commission）配置项](assets/readme/swift-task-zh.webp)
+
+**模拟器舰队** — 列出全部 AVD 与模式、端口、PID、序列号；支持无头/窗口切换、外部模拟器接管与自愈档位。
+
+![模拟器页：AVD 列表、模式切换与自愈控制](assets/readme/swift-emulators-zh.webp)
+
+**日志终端** — 实时输出 ALAS 与壳日志（`ALAS | 壳` 切换），支持级别过滤、搜索、暂停与跟随。
+
+![日志终端：ALAS 实时日志流](assets/readme/swift-logs-zh.webp)
+
+**更新与回滚** — 展示上游状态、补丁序列采纳状态与当前补丁束快照。
+
+![更新页：补丁序列与同步状态](assets/readme/swift-updates-zh.webp)
+
+**独立设置窗** — 固定 215pt 侧栏分类导航，支持搜索与 `Cmd+,` 唤起。
+
+![设置窗：通用设置](assets/readme/swift-settings-zh.webp)
+
+**菜单栏浮窗** — 主窗口收起后从菜单栏查看调度器状态、任务进度并启停。
+
+<p align="center"><img src="assets/readme/swift-tray-zh.webp" width="40%" alt="菜单栏浮窗：调度器状态、任务列表与启停开关"></p>
+
+**桌面伴侣组件（默认关闭）** — 悬浮状态胶囊、刘海灵动岛 HUD 与桌面玻璃小组件，可在控制中心或设置中按需启用。
+
+<p align="center"><img src="assets/readme/swift-widget-zh.webp" width="55%" alt="桌面伴侣：悬浮状态胶囊、刘海灵动岛 HUD 与桌面玻璃小组件"></p>
 
 预编译包见 [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases)；本机构建运行 `scripts/build_install_mac.sh --release` 安装 `/Applications/Alas.app`（详见[快速开始](#快速开始)）。
 
 ## 特性
 
-- **原生界面**：SwiftUI + AppKit 主窗口、独立设置窗、`MenuBarExtra` 菜单栏浮窗；关闭主窗口后可退为菜单栏进程（隐藏 Dock 图标），桥接或调度器活跃时通过 `ProcessInfo` 活动抑制 App Nap。
+- **macOS 26 原生界面**：SwiftUI + AppKit 主窗口采用光学设计系统（`Liquid Glass` / `Frosted Glass` / `Solid` 三档材质与透明度调节，开启「减少透明度」自动降级为实色，WCAG ≥4.5:1 校色文字与指针边缘高光）；支持 1/2/3/4 分栏工作区与多实例标签条，总览提供自适应 `Emulators` 卡片；独立设置窗采用固定 215pt 侧栏（820×600，动态标题栏，保留 `Cmd+,`）；`MenuBarExtra` 菜单栏浮窗可随时收起主窗口退为纯菜单栏进程（隐藏 Dock 图标，桥接或调度器活跃时通过 `ProcessInfo` 活动抑制 App Nap），并可在设置中隐藏或恢复菜单栏图标。
+- **桌面伴侣组件（默认关闭）**：三款非激活伴侣按需启用——悬浮状态胶囊、内置刘海屏专用的刘海灵动岛 HUD（L0/L1 双槽位状态 + 独立 364pt L2 控制中心 Bento 面板，支持悬停展开与就地钻取任务/模拟器）与桌面玻璃小组件；可在控制中心或设置中切换菜单栏图标与伴侣开关。
 - **受管运行环境**：`.app` 包只读；按 `python-env/uv.lock` 用 `uv` 在用户数据目录创建 venv，自动克隆 `LmeSzinc/master` 并叠加补丁队列，通过 `runtime/` 符号链接投影提供 ALAS 运行环境，应用内可更新。
 - **补丁序列（patch series）与无缝回滚**：上游改动收敛为一个带钉住基线提交（base commit）的补丁序列，每次同步在未修改的上游源码上按序三方合并应用（3-way apply）并跑导入冒烟（smoke test）；每日上游金丝雀（canary）探测漂移；任一步失败按最后好补丁束快照无缝回滚（seamless rollback）；每个补丁在清单中记录上游采纳状态（Forwarded / Applied-Upstream）。
 - **模拟器舰队管理**：扫描 AVD、查看/启停/重启模拟器（窗口 / 无头、可选快捷模式切换）、固定 MoltenVK ICD、检测 MaaEnd 互斥，并在全档位持续被动监测模拟器异常退出/卡死；持久化记录 Alas 托管 PID，标出外部启动的模拟器（支持一键接管重启与空闲窗自动接管）。可选自愈档位（崩溃自动重启、300 秒内连续崩溃熔断，并在模拟器启动就绪后自动拉回同期异常退出的 ALAS 调度器）。另有空闲自动重启档位（关闭 / 保守 / 标准 / 积极，默认标准）：无头 AVD 在静默窗内按档位自动重启（保守＝运行满 6 小时；标准＝累计 ALAS 活跃满 60 分钟；积极＝累计活跃满 30 分钟；标准与积极均保留 6 小时兜底）。
 - **通知、MCP 与 OCR**：本地系统通知 + OnePush 中继；本地 stdio MCP Server（12 个工具：8 个桥接工具 + 4 个由 `Alas.app` 本地认证 Unix socket 托管的模拟器控制工具）；OCR 后端可选 CPU（默认）或 ANE/CoreML。
-- **运维与诊断**：日志终端与按天/容量清理策略、多实例配置管理、更新与回滚状态展示、诊断信息页。
+- **运维与诊断**：日志终端（`ALAS | 壳` 切换）与按天/容量清理策略、多实例配置管理、自适应 `Emulators` 总览卡、更新与回滚状态展示、诊断信息页与一键诊断包。
 
 ## 快速开始
 
@@ -49,7 +78,7 @@ scripts/build_install_mac.sh --dev       # 开发档：AlasDev.app（moe.taiho.a
 1. **准备**：首次启动时在 `~/Library/Application Support/Alas/` 下创建 `venv/`、`upstream/`、`config/`、`models/`、`state/` 与 `runtime/`；由 `uv sync --frozen` 安装锁定依赖。
 2. **同步**：拉取 `LmeSzinc/AzurLaneAutoScript` 的 `master`，在干净上游上依次 `git apply --3way` 应用 `patches/manifest.json` 列出的补丁；失败则回滚到 `last_good_sha` 与 `state/last_good_patch_bundle/`。
 3. **启动桥接**：以 `runtime/` 为工作目录启动 `python -m alas_bridge`，只监听 `127.0.0.1`，bearer token 写入 `state/runtime.json`。
-4. **交互**：Swift 端通过本地 HTTP + SSE 读取/控制 ALAS 与模拟器；配置、日志、实例与更新均由原生界面驱动。
+4. **交互**：Swift 端通过本地 HTTP + SSE 读取/控制 ALAS 与模拟器；模拟器启停在 `Alas.app` 内执行并通过本地 Unix socket 供 MCP 客户端调用；配置、日志、实例与更新均由原生界面驱动。
 
 `.app` 内的桥接、补丁和依赖清单随构建固定；配置、模型、日志、venv 与上游克隆全部放在可变的用户目录，重签/重装不会重置通知授权等系统权限。
 
@@ -57,8 +86,10 @@ scripts/build_install_mac.sh --dev       # 开发档：AlasDev.app（moe.taiho.a
 
 ```text
 Sources/AlasCore/         Swift 核心域：路径/设置、上游同步与补丁、运行时投影、
-                          bridge 客户端、进程管理、模拟器舰队、日志清理、通知
-Sources/AlasApp/          SwiftUI + AppKit 界面、菜单栏、设置、App Nap/激活策略
+                          bridge 客户端、进程管理、模拟器舰队、shell 控制 socket、
+                          日志清理、通知
+Sources/AlasApp/          SwiftUI + AppKit 界面：DesignSystem 光学设计、Workspace 分栏、
+                          Companions 桌面伴侣、设置窗、菜单栏、App Nap/激活策略
 Tests/AlasCoreTests/      Swift 单元测试
 bridge/alas_bridge/       本地 FastAPI + SSE 桥接、BridgedAlas 适配层、MCP stdio Server
 bridge/tests/             bridge Python 测试（pytest）
@@ -87,7 +118,7 @@ scripts/                  build_install_mac.sh、verify_patches.sh、
 ## 常见问题
 
 ### 它和上游 swordfeng/alas-launcher、官方 ALAS 有什么区别？
-官方 ALAS（LmeSzinc/AzurLaneAutoScript）需要自己准备 Python 环境；上游 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 是基于 Tauri 2 的跨平台壳（Windows / macOS / Linux）。本仓库是面向 macOS 26 的原生 Swift 重写：SwiftUI + AppKit 界面、受管 `uv` venv、最小补丁队列（`patches/`）+ 原子回滚、菜单栏浮窗与模拟器舰队管理，不再支持 Windows / Linux（见[限制与故障排查](#限制与故障排查)）。
+官方 ALAS（LmeSzinc/AzurLaneAutoScript）需要自己准备 Python 环境；上游 [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) 是基于 Tauri 2 的跨平台壳（Windows / macOS / Linux）。本仓库是面向 macOS 26 的原生 Swift 重写：SwiftUI + AppKit 界面、受管 `uv` venv、最小补丁序列（`patches/`）+ 原子回滚、分栏工作区与桌面伴侣组件、菜单栏浮窗与模拟器舰队管理，不再支持 Windows / Linux（见[限制与故障排查](#限制与故障排查)）。
 
 ### 支持 Intel Mac 或较旧的 macOS 吗？
 仅支持 macOS 26 及以上，目前只在 Apple Silicon / macOS 27.3 上验证；[GitHub Releases](https://github.com/Acfufu/alas-launcher/releases) 提供 arm64 预编译包，也可用 Xcode 与 uv 本机构建。旧系统请用上游 swordfeng/alas-launcher 或官方 ALAS。
@@ -181,7 +212,7 @@ Bridge 的 OpenAPI 契约由 `bridge/tests/test_openapi_contract.py` 对照 `bri
 
 - 仅面向 macOS 26+（预编译包仅支持 Apple Silicon / arm64），当前无 Windows / Linux 支持，也不提供应用二进制自动更新（上游内容会自动更新）。
 - 通知权限等系统授权保存在 TCC 中，重构建/重签同一 bundle ID 不会重置；被拒绝后需到系统设置手动重新允许。
-- 菜单栏图标在关闭主窗口后保持运行；如需彻底退出请使用菜单栏菜单。
+- 菜单栏图标在关闭主窗口后保持运行；可在「设置 → 通用 → 后台」或控制中心隐藏菜单栏图标，隐藏后可从设置窗、灵动岛控制中心或重新打开 Alas 恢复；若菜单栏图标与灵动岛同时关闭，需重新打开 Alas 访问主窗口与设置；如需彻底退出，可先恢复菜单栏图标再使用菜单栏菜单，或在主窗口 / 应用菜单中退出。
 - 模拟器控制默认档位为 `manual`；`selfheal` 档位会对崩溃的模拟器自动重启，并在 300 秒内连续崩溃时熔断等待手动启动。`MaaEnd.app` 运行时阻止启动模拟器。
 - 首次启动慢或界面等待：查看 `~/Library/Logs/Alas/bridge.log`，通常是 `uv sync` 或上游克隆耗时。
 - 壳自身排障：日志终端可在 `ALAS | 壳` 之间切换，壳日志写入 `~/Library/Logs/Alas/shell.log`（5 MB × 3 轮转）；在「设置 → MCP 与诊断」可调整日志级别（DEBUG/INFO/WARNING/ERROR）、定位壳日志文件并查看最近一次失败快照（`state/last_failure.json`，含 `bridge.log` 末尾 2 KB）。一键**导出诊断包（zip）**：版本/profile/路径摘要、`shell.log`、`bridge.log` 尾部、最近失败快照、同步状态、补丁清单、错误目录索引与崩溃报告索引；token 等凭据统一脱敏，家目录改写为 `~`。诊断页同时可直接打开崩溃报告目录（`~/Library/Logs/DiagnosticReports`）。

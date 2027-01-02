@@ -4,22 +4,51 @@
 
 [![CI](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/Acfufu/alas-launcher/actions/workflows/ci.yml) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE) [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-lightgrey.svg)](#quick-start)
 
-![ALAS Launcher overview window: task lanes, engine status and emulator controls (native SwiftUI)](assets/readme/swift-overview-en.webp)
+![ALAS Launcher overview window: Bento status cards, scheduler queue and adaptive emulator card (native SwiftUI)](assets/readme/swift-overview-en.webp)
 
-For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the old Tauri/WebView shell and automates the whole chain — prepare the Python environment → sync upstream with a minimal patch queue → start the local bridge → native controls — with a menu-bar popover and emulator fleet management. This repository is the macOS-native rewrite (GPLv3 derivative) of the cross-platform launcher [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher): all upstream changes live in `patches/` with atomic rollback on a failed sync. macOS 26+ only (verified on Apple Silicon / macOS 27.3); prebuilt packages (ad-hoc signed, not notarized, arm64 only) are on [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases), or build locally with Xcode and uv.
+For people running ALAS on macOS 26: a native SwiftUI + AppKit app replaces the old Tauri/WebView shell and automates the whole chain — prepare the Python environment → sync upstream with a minimal patch series → start the local bridge → native controls. The interface follows a macOS 26 optical design system (`Liquid Glass` / `Frosted Glass` / `Solid` materials with translucency control) and adds a 1/2/3/4 split workspace, multi-instance tabs, a fixed-sidebar settings window, a menu-bar popover, three opt-in desktop companions, and emulator fleet management. This repository is the macOS-native rewrite (GPLv3 derivative) of the cross-platform launcher [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher): all upstream changes live in `patches/` with atomic rollback on a failed sync. macOS 26+ only (verified on Apple Silicon / macOS 27.3); prebuilt packages (ad-hoc signed, not notarized, arm64 only) are on [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases), or build locally with Xcode and uv.
 
-<p align="center"><img src="assets/readme/swift-tray-en.webp" width="56%" alt="Menu-bar popover: ALAS scheduler status, task list and start/stop toggle"></p>
+## Screenshots
+
+**Task settings** — ALAS configuration driven by native forms, with per-task category search, revert, and save.
+
+![Task settings: Commission options](assets/readme/swift-task-en.webp)
+
+**Emulator fleet** — lists every AVD with mode, port, PID, and serial; supports headless/windowed switching, external emulator takeover, and self-heal tiers.
+
+![Emulators: AVD list, mode toggles and self-heal controls](assets/readme/swift-emulators-en.webp)
+
+**Log terminal** — live ALAS and shell logs (`ALAS | Shell` switch) with level filters, search, pause, and follow.
+
+![Log terminal: live ALAS log stream](assets/readme/swift-logs-en.webp)
+
+**Updates and rollback** — shows upstream status, patch-series adoption states, and the current patch bundle snapshot.
+
+![Updates page: patch series and sync status](assets/readme/swift-updates-en.webp)
+
+**Dedicated settings window** — fixed 215pt sidebar navigation with search and `Cmd+,` shortcut.
+
+![Settings window: General options](assets/readme/swift-settings-en.webp)
+
+**Menu-bar popover** — check scheduler status and task progress, and start or stop runs after closing the main window.
+
+<p align="center"><img src="assets/readme/swift-tray-en.webp" width="40%" alt="Menu-bar popover: scheduler status, task list and start/stop toggle"></p>
+
+**Desktop companions (off by default)** — floating status pill, notch Dynamic Island HUD, and desktop glass widget, enabled from the Control Center or Settings.
+
+<p align="center"><img src="assets/readme/swift-widget-en.webp" width="55%" alt="Desktop companions: floating status pill, notch Dynamic Island HUD and desktop glass widget"></p>
 
 Prebuilt packages are on [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases); to build locally, run `scripts/build_install_mac.sh --release` to install `/Applications/Alas.app` (see [Quick start](#quick-start)).
 
 ## Features
 
-- **Native UI**: SwiftUI + AppKit main window, dedicated settings window, and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden); `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active.
+- **macOS 26 native UI**: SwiftUI + AppKit main window built on the optical design system (`Liquid Glass` / `Frosted Glass` / `Solid` materials with translucency control, automatic `Solid` fallback under Reduce Transparency, WCAG ≥4.5:1 calibrated inks, and pointer rim highlight); 1/2/3/4 split workspace with a multi-instance tab bar and an adaptive `Emulators` card on Overview; a dedicated settings window with a fixed 215pt sidebar (820×600, dynamic title bar, keeps `Cmd+,`); and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden), `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active, and the menu-bar icon can be hidden or restored from Settings.
+- **Desktop companions (off by default)**: three opt-in non-activating companions — a floating status pill, a notch Dynamic Island HUD for built-in-notch Macs (L0/L1 dual-slot states plus a detached 364pt L2 Control Center Bento panel with hover-open and in-place task/emulator actions), and a desktop glass widget. Toggle the menu-bar icon and companions from the Control Center or Settings.
 - **Managed runtime**: the `.app` bundle is read-only. At first launch the app creates a `uv`-managed venv from `python-env/uv.lock`, clones `LmeSzinc/master`, applies the patch queue, and projects a `runtime/` directory of symlinks for ALAS. Updates run from inside the app.
 - **Patch series with seamless rollback**: all upstream changes converge into a patch series pinned to a base commit; each sync applies it with 3-way merge onto the unmodified upstream source and runs an import smoke test; a daily upstream canary detects drift; any failure seamlessly rolls back to the last-good bundle snapshot; each patch records its upstream adoption status (Forwarded / Applied-Upstream).
 - **Emulator fleet control**: scans AVDs, starts/stops/restarts them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and keeps passive crash/stuck detection active across all tiers; persists Alas-managed PIDs, flags externally-started emulators (with one-click takeover restart and quiet-window auto-takeover), and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds, and auto-restart ALAS schedulers that died alongside the emulator once boot completes). An idle auto-restart tier selector (Off / Conservative / Standard / Aggressive, Standard by default) restarts headless AVDs in quiet windows: Conservative after 6 hours of uptime, Standard after 60 minutes of accumulated ALAS activity, Aggressive after 30 minutes; the active tiers keep the 6-hour uptime fallback.
 - **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (12 tools: 8 bridge tools plus 4 emulator tools executed by `Alas.app` over an authenticated local Unix socket); OCR backend selectable between CPU (default) and ANE/CoreML.
-- **Operations and diagnostics**: log terminal with day/size retention, multi-instance configuration, update and rollback status, and a diagnostics page.
+- **Operations and diagnostics**: log terminal (`ALAS | Shell` switch) with day/size retention, multi-instance configuration, adaptive `Emulators` overview card, update and rollback status, and a diagnostics page with one-click diagnostic bundles.
 
 ## Quick start
 
@@ -49,7 +78,7 @@ The first launch downloads the upstream repository and installs Python dependenc
 1. **Prepare**: on first launch the app creates `venv/`, `upstream/`, `config/`, `models/`, `state/`, and `runtime/` under `~/Library/Application Support/Alas/`, installing locked dependencies with `uv sync --frozen`.
 2. **Sync**: fetches `LmeSzinc/AzurLaneAutoScript` `master` and applies the patches listed in `patches/manifest.json` with `git apply --3way` on a clean upstream checkout; on failure it rolls back to `last_good_sha` and `state/last_good_patch_bundle/`.
 3. **Start bridge**: launches `python -m alas_bridge` with `runtime/` as its working directory, bound to `127.0.0.1` only, with a bearer token stored in `state/runtime.json`.
-4. **Interact**: the Swift side uses the local HTTP + SSE API to inspect and control ALAS and the emulator fleet; configuration, logs, instances, and updates are driven from the native UI.
+4. **Interact**: the Swift side uses the local HTTP + SSE API to inspect and control ALAS and the emulator fleet; emulator start/stop runs inside `Alas.app` and is exposed to MCP clients over a local Unix socket; configuration, logs, instances, and updates are driven from the native UI.
 
 The bridge, patches, and dependency manifest are fixed inside the `.app`; mutable configuration, models, logs, venv, and the upstream clone live in the user data directory. Rebuilding or re-signing the app does not reset system permissions such as notification authorization.
 
@@ -58,8 +87,10 @@ The bridge, patches, and dependency manifest are fixed inside the `.app`; mutabl
 ```text
 Sources/AlasCore/         Swift domain core: paths/settings, upstream sync and patches,
                           runtime projection, bridge client, process control, emulator
-                          fleet, log retention, notifications
-Sources/AlasApp/          SwiftUI + AppKit UI, menu bar, settings, App Nap/activation policy
+                          fleet, shell control socket, log retention, notifications
+Sources/AlasApp/          SwiftUI + AppKit UI: DesignSystem optics, Workspace panes,
+                          Companions overlays, settings window, menu bar,
+                          App Nap/activation policy
 Tests/AlasCoreTests/      Swift unit tests
 bridge/alas_bridge/       Local FastAPI + SSE bridge, BridgedAlas adapter, MCP stdio server
 bridge/tests/             Python bridge tests (pytest)
@@ -88,7 +119,7 @@ The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, et
 ## FAQ
 
 ### How does this differ from upstream swordfeng/alas-launcher and from official ALAS?
-Official ALAS (LmeSzinc/AzurLaneAutoScript) asks you to set up the Python environment yourself; upstream [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) is a Tauri 2-based cross-platform shell (Windows / macOS / Linux). This repository is a native Swift rewrite for macOS 26: SwiftUI + AppKit UI, a managed `uv` venv, a minimal patch queue (`patches/`) with atomic rollback, a menu-bar popover and emulator fleet management — Windows / Linux are no longer supported (see [Limitations and troubleshooting](#limitations-and-troubleshooting)).
+Official ALAS (LmeSzinc/AzurLaneAutoScript) asks you to set up the Python environment yourself; upstream [swordfeng/alas-launcher](https://github.com/swordfeng/alas-launcher) is a Tauri 2-based cross-platform shell (Windows / macOS / Linux). This repository is a native Swift rewrite for macOS 26: SwiftUI + AppKit UI, a managed `uv` venv, a minimal patch series (`patches/`) with atomic rollback, a split workspace and desktop companions, a menu-bar popover and emulator fleet management — Windows / Linux are no longer supported (see [Limitations and troubleshooting](#limitations-and-troubleshooting)).
 
 ### Are Intel Macs or older macOS versions supported?
 macOS 26 or later only, currently verified only on Apple Silicon / macOS 27.3; [GitHub Releases](https://github.com/Acfufu/alas-launcher/releases) ships an arm64 prebuilt package, and you can also build locally with Xcode and uv. On older systems use upstream swordfeng/alas-launcher or official ALAS.
@@ -182,7 +213,7 @@ This repository has moved from the legacy Tauri 2 (Rust) cross-platform shell to
 
 - macOS 26+ only (the prebuilt package is Apple Silicon / arm64 only); no Windows / Linux support, and no automatic app-binary updates (upstream content updates automatically).
 - System permissions such as notification authorization live in TCC; rebuilding or re-signing the same bundle ID does not reset them. Re-enable a denied permission in System Settings.
-- The menu-bar icon stays active after the main window is closed; use the menu-bar menu to quit completely.
+- The menu-bar icon stays active after the main window is closed; hide or restore it from Settings → General → Background or the Control Center (if hidden, reopen the Settings window, the Dynamic Island Control Center, or Alas itself to restore it). If both the menu-bar icon and Dynamic Island are off, reopen Alas to reach the main window and Settings. To quit completely, restore the menu-bar icon and use the menu-bar menu, or quit from the main window.
 - The emulator tier defaults to `manual`; `selfheal` auto-revives crashed emulators and halts for manual start if they crash repeatedly within 300 seconds. Starting emulators is blocked while `MaaEnd.app` is running.
 - Slow first launch or waiting UI: check `~/Library/Logs/Alas/bridge.log`; it is usually `uv sync` or the upstream clone.
 - Shell self-diagnostics: switch the log terminal between `ALAS | Shell`; shell logs go to `~/Library/Logs/Alas/shell.log` (5 MB × 3 rotation). In Settings → MCP & Diagnostics you can change the log level (DEBUG/INFO/WARNING/ERROR), reveal the shell log file, and inspect the latest failure snapshot (`state/last_failure.json`, including the last 2 KB of `bridge.log`). One click **exports a diagnostic bundle (zip)**: app/profile/paths summary, `shell.log`, a `bridge.log` tail, the last-failure snapshot, sync state, patch manifest, an error-capture index and a crash-report index; tokens and secrets are redacted and home paths rewritten to `~`. The Diagnostics page also reveals the crash report folder (`~/Library/Logs/DiagnosticReports`).
