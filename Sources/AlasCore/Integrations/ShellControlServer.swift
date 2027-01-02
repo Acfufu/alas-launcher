@@ -411,6 +411,21 @@ public actor ShellControlServer {
     ) {
         var noSigPipe: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+        // On Darwin/BSD, accept() inherits O_NONBLOCK from the listening socket;
+        // clear it so SO_RCVTIMEO/SO_SNDTIMEO govern per-client blocking I/O.
+        let flags = fcntl(fd, F_GETFL, 0)
+        guard flags >= 0 else {
+            let err = errno
+            writeResponse(.failure(code: "internal", message: "fcntl(F_GETFL) failed (errno \(err))"), to: fd)
+            close(fd)
+            return
+        }
+        if (flags & O_NONBLOCK) != 0, fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) != 0 {
+            let err = errno
+            writeResponse(.failure(code: "internal", message: "fcntl(F_SETFL) failed (errno \(err))"), to: fd)
+            close(fd)
+            return
+        }
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))

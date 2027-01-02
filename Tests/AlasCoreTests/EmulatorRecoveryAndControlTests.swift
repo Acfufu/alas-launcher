@@ -3,10 +3,17 @@ import Foundation
 import XCTest
 @testable import AlasCore
 
-private func sendUnixJSON(socketPath: String, payload: Data) throws -> Data {
+private func sendUnixJSON(
+    socketPath: String,
+    payload: Data,
+    sendDelay: TimeInterval = 0
+) throws -> Data {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     XCTAssertGreaterThanOrEqual(fd, 0)
     defer { close(fd) }
+
+    var noSigPipe: Int32 = 1
+    _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
     var addr = sockaddr_un()
     addr.sun_family = sa_family_t(AF_UNIX)
@@ -25,6 +32,10 @@ private func sendUnixJSON(socketPath: String, payload: Data) throws -> Data {
     }
     guard rc == 0 else {
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    if sendDelay > 0 {
+        Thread.sleep(forTimeInterval: sendDelay)
     }
 
     var wire = payload
@@ -570,6 +581,33 @@ final class EmulatorRecoveryAndControlTests: XCTestCase {
         await server.stop()
         XCTAssertFalse(FileManager.default.fileExists(atPath: sockURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: metaURL.path))
+    }
+
+    func testShellControlServerWaitsForDelayedClientPayload() async throws {
+        let workspace = try TestWorkspace(label: "ctl-delayed")
+        let shortId = String(UUID().uuidString.prefix(8))
+        let sockURL = URL(fileURLWithPath: "/tmp/alas-ctl-delay-\(shortId).sock")
+        let metaURL = workspace.root.appendingPathComponent("shell_control.json")
+        defer { try? FileManager.default.removeItem(at: sockURL) }
+
+        let server = ShellControlServer(socketURL: sockURL, metadataURL: metaURL)
+        _ = try await server.start(token: "delayed-token") { request in
+            .success(.object(["action": .string(request.action)]))
+        }
+        defer { Task { await server.stop() } }
+
+        // On macOS, accept() inherits O_NONBLOCK from the listening socket;
+        // without clearing it on clientFD, a payload arriving after accept
+        // fails immediately with EAGAIN ("bad-request") despite SO_RCVTIMEO.
+        let payload = try JSONEncoder().encode(
+            ShellControlRequest(token: "delayed-token", action: "emulators.list")
+        )
+        let respData = try sendUnixJSON(socketPath: sockURL.path, payload: payload, sendDelay: 0.15)
+        let resp = try JSONDecoder().decode(ShellControlResponse.self, from: respData)
+        XCTAssertTrue(resp.ok, "expected ok response, got error=\(resp.error ?? "nil") message=\(resp.message ?? "nil")")
+        XCTAssertEqual(resp.data?["action"]?.stringValue, "emulators.list")
+
+        await server.stop()
     }
 
     func testAppPathsExposesNewStateFiles() {
