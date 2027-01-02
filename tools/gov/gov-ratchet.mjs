@@ -17,10 +17,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   getCliArg,
   hasCliFlag,
+  isMainModule,
   loadGovernanceConfig,
   matchesAnyPath,
   resolveRepoPath,
@@ -31,6 +31,10 @@ import {
   isValidSeenEntry,
   parseActiveLessonsText,
 } from './retro-digest.mjs';
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 /** Compute non-blocking headroom hint when `lineCount` is inside `[warnLines, maxLines]`. */
 export function lessonsHeadroomHint(lineCount, warnLines = 135, maxLines = 150) {
@@ -113,8 +117,24 @@ export function runRatchetSelfTests() {
     extra: { titleCount: parsed.titleCount, parsedCount: parsed.entries.length, buckets },
   });
   checks.push({
-    ok: parsed.entries.length === parsed.titleCount - 1,
-    name: 'self-test: legacy single-axis Seen line drops out so titles-vs-entries catches it',
+    ok: parsed.entries.length === parsed.titleCount - 1 && parsed.missingSeen === 1,
+    name: 'self-test: legacy single-axis Seen line drops out so per-lesson check catches it',
+  });
+
+  const skewSynthetic = [
+    '# LESSONS',
+    '## Active Lessons',
+    '1. **Double seen lesson**',
+    '   - Seen 1× / 1d (2026-12-01).',
+    '   - Seen 2× / 2d (2026-12-01, 2026-12-02).',
+    '2. **Missing seen lesson**',
+    '   - No seen line here.',
+  ].join('\n');
+  const skewParsed = parseActiveLessonsText(skewSynthetic);
+  checks.push({
+    ok: skewParsed.missingSeen === 1 && skewParsed.duplicateSeenLessons.length === 1,
+    name: 'self-test: duplicate Seen on one lesson cannot mask missing Seen on another',
+    extra: { missingSeen: skewParsed.missingSeen, duplicate: skewParsed.duplicateSeenLessons },
   });
 
   const validatorCases = [
@@ -175,10 +195,23 @@ export function runGovRatchet(repoRoot, config) {
       if (hint) hints.push(hint);
 
       checks.push({ ok: parsed.hasSection, name: `${lessonsRel} contains "## Active Lessons" section` });
+      const perLessonOk =
+        parsed.missingSeen === 0 &&
+        (parsed.duplicateSeenLessons?.length || 0) === 0 &&
+        (parsed.orphanSeenCount || 0) === 0 &&
+        parsed.entries.length === parsed.titleCount;
       checks.push({
-        ok: parsed.entries.length === parsed.titleCount,
-        name: `all ${parsed.titleCount} active lesson(s) carry a parseable "Seen N× / Dd (dates)" line`,
-        extra: parsed.entries.length !== parsed.titleCount ? { titles: parsed.titleCount, parsed: parsed.entries.length } : undefined,
+        ok: perLessonOk,
+        name: `all ${parsed.titleCount} active lesson(s) carry exactly one parseable "Seen N× / Dd (dates)" line`,
+        extra: !perLessonOk
+          ? {
+              titles: parsed.titleCount,
+              parsed: parsed.entries.length,
+              missingSeenLessons: parsed.missingSeenLessons,
+              duplicateSeenLessons: parsed.duplicateSeenLessons,
+              orphanSeenCount: parsed.orphanSeenCount,
+            }
+          : undefined,
       });
       checks.push({
         ok: parsed.malformed.length === 0,
@@ -346,9 +379,20 @@ export function runGovRatchet(repoRoot, config) {
           const expected = t.matchMinor ? `${minor}.x` : ver;
           const tRe = new RegExp(t.regex, t.flags || '');
           const m = tTxt.match(tRe);
-          const got = m ? (m[1] ?? m[0]) : null;
+          const hasGroup = Boolean(m && m.length > 1 && m[1] !== undefined);
+          const rawGot = m ? (hasGroup ? m[1] : m[0]) : null;
+          const got = rawGot ? rawGot.trim() : null;
+          let versionOk = false;
+          if (got) {
+            if (hasGroup) {
+              versionOk = got === expected || got === `v${expected}`;
+            } else {
+              const exactBoundaryRe = new RegExp(`(?<![\\d.A-Za-z_-])v?${escapeRegex(expected)}(?![\\d.A-Za-z_-])`);
+              versionOk = exactBoundaryRe.test(got);
+            }
+          }
           checks.push({
-            ok: Boolean(got && got.includes(expected)),
+            ok: versionOk,
             name: `${t.path} matches ${expected} (got ${got})`,
           });
         }
@@ -405,39 +449,58 @@ export function runGovRatchet(repoRoot, config) {
   if (config.workflows?.enforceCiReleaseAlignment || config.workflows?.enforceWorkflowSecurity) {
     const checks = [];
     const wf = config.workflows;
-    const triageAbs = resolveRepoPath(root, wf.prTriageWorkflow || '.github/workflows/pr-triage.yml');
-    const ciAbs = resolveRepoPath(root, wf.ciWorkflow || '.github/workflows/ci.yml');
-    const releaseAbs = resolveRepoPath(root, wf.releaseWorkflow || '.github/workflows/release.yml');
+    const triageRel = wf.prTriageWorkflow || '.github/workflows/pr-triage.yml';
+    const ciRel = wf.ciWorkflow || '.github/workflows/ci.yml';
+    const releaseRel = wf.releaseWorkflow || '.github/workflows/release.yml';
+    const triageAbs = resolveRepoPath(root, triageRel);
+    const ciAbs = resolveRepoPath(root, ciRel);
+    const releaseAbs = resolveRepoPath(root, releaseRel);
+    const hasTriage = existsSync(triageAbs);
+    const hasCi = existsSync(ciAbs);
+    const hasRelease = existsSync(releaseAbs);
 
     if (wf.enforceWorkflowSecurity) {
-      const triageYml = existsSync(triageAbs) ? readFileSync(triageAbs, 'utf8') : null;
-      const releaseYml = existsSync(releaseAbs) ? readFileSync(releaseAbs, 'utf8') : null;
-      for (const f of inspectWorkflowSecurity(triageYml, releaseYml)) {
-        checks.push(f);
+      const triageYml = hasTriage ? readFileSync(triageAbs, 'utf8') : null;
+      const releaseYml = hasRelease ? readFileSync(releaseAbs, 'utf8') : null;
+      const secFindings = inspectWorkflowSecurity(triageYml, releaseYml);
+      if (secFindings.length === 0) {
+        checks.push({
+          ok: false,
+          name: `workflow security check found at least one target workflow (${triageRel} or ${releaseRel})`,
+          extra: 'missing workflow files',
+        });
+      } else {
+        for (const f of secFindings) {
+          checks.push(f);
+        }
       }
     }
 
-    if (wf.enforceCiReleaseAlignment && existsSync(ciAbs) && existsSync(releaseAbs)) {
-      const ciYml = readFileSync(ciAbs, 'utf8');
-      const relYml = readFileSync(releaseAbs, 'utf8');
-      const jobsIdx = ciYml.search(/^jobs:\s*$/m);
-      const jobsBody = jobsIdx >= 0 ? ciYml.slice(jobsIdx) : '';
-      const ciJobNames = [...jobsBody.matchAll(/^ {4}name:\s*(.+)$/gm)].map((m) => m[1].trim().replace(/^['"]|['"]$/g, ''));
-      checks.push({
-        ok: ciJobNames.length >= 1,
-        name: `ci.yml exposes ${ciJobNames.length} named CI job(s)`,
-        extra: ciJobNames,
-      });
-      checks.push({
-        ok: /\bchecks:\s*read\b/.test(relYml) && relYml.includes('checks.listForRef'),
-        name: 'release.yml requests checks: read and queries checks.listForRef',
-      });
-      const missingInRelease = ciJobNames.filter((name) => !relYml.includes(name));
-      checks.push({
-        ok: missingInRelease.length === 0,
-        name: 'release.yml CI gate checks every named job in ci.yml',
-        extra: missingInRelease.length ? missingInRelease : undefined,
-      });
+    if (wf.enforceCiReleaseAlignment) {
+      checks.push({ ok: hasCi, name: `${ciRel} exists for CI/Release gate alignment` });
+      checks.push({ ok: hasRelease, name: `${releaseRel} exists for CI/Release gate alignment` });
+      if (hasCi && hasRelease) {
+        const ciYml = readFileSync(ciAbs, 'utf8');
+        const relYml = readFileSync(releaseAbs, 'utf8');
+        const jobsIdx = ciYml.search(/^jobs:\s*$/m);
+        const jobsBody = jobsIdx >= 0 ? ciYml.slice(jobsIdx) : '';
+        const ciJobNames = [...jobsBody.matchAll(/^ {4}name:\s*(.+)$/gm)].map((m) => m[1].trim().replace(/^['"]|['"]$/g, ''));
+        checks.push({
+          ok: ciJobNames.length >= 1,
+          name: `ci.yml exposes ${ciJobNames.length} named CI job(s)`,
+          extra: ciJobNames,
+        });
+        checks.push({
+          ok: /\bchecks:\s*read\b/.test(relYml) && relYml.includes('checks.listForRef'),
+          name: 'release.yml requests checks: read and queries checks.listForRef',
+        });
+        const missingInRelease = ciJobNames.filter((name) => !relYml.includes(name));
+        checks.push({
+          ok: missingInRelease.length === 0,
+          name: 'release.yml CI gate checks every named job in ci.yml',
+          extra: missingInRelease.length ? missingInRelease : undefined,
+        });
+      }
     }
     addSection('7. CI/Release gate alignment & workflow security', checks);
   }
@@ -485,6 +548,6 @@ function main() {
   process.exit(res.ok ? 0 : 1);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main();
 }

@@ -8,13 +8,169 @@
 // exemptions, fails if any count rises above its recorded baseline, and emits
 // tighten hints when debt drops. Refuses `--update-baseline` when `priorFailed` is true.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getCliArg, hasCliFlag } from './config.mjs';
+import { resolve } from 'node:path';
+import { getCliArg, hasCliFlag, isMainModule } from './config.mjs';
 
-/** Strip single-line comments while preserving URL schemes like https://. */
+const REGEX_PREV = new Set([
+  '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '~', '^', '<', '>',
+]);
+
+/** Strip single-line comments while preserving string literals and URL schemes. */
 export function stripLineComments(line) {
-  return line.replace(/(^|[^:\\])\/\/.*$/, '$1');
+  return stripCommentsPreservingLiterals(line, { stripSlashComments: true, stripHashComments: false });
+}
+
+/**
+ * Strip `/* ... * /`, `// ...`, and/or `# ...` comments while preserving string literals,
+ * template literals, regex literals, and exact newline/line-number alignment.
+ */
+export function stripCommentsPreservingLiterals(
+  src,
+  { stripSlashComments = true, stripHashComments = false } = {},
+) {
+  let out = '';
+  let inStr = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let inRegex = false;
+  let inRegexClass = false;
+  let lastSig = ';';
+  const tplBraceStack = [];
+
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false;
+        out += '\n';
+      } else if (ch === '\r') {
+        out += '\r';
+      }
+      continue;
+    }
+
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      } else if (ch === '\n') {
+        out += '\n';
+      } else if (ch === '\r') {
+        out += '\r';
+      }
+      continue;
+    }
+
+    if (inStr) {
+      out += ch;
+      if (ch === '\\' && i + 1 < src.length) {
+        out += next;
+        i++;
+        continue;
+      }
+      if (inStr === '`' && ch === '$' && next === '{') {
+        out += next;
+        i++;
+        tplBraceStack.push(0);
+        inStr = null;
+        lastSig = '{';
+        continue;
+      }
+      if (ch === inStr) {
+        inStr = null;
+        lastSig = '"';
+      } else if ((inStr === "'" || inStr === '"') && ch === '\n') {
+        // Recover from unclosed single-line quote so later lines are still scanned
+        inStr = null;
+      }
+      continue;
+    }
+
+    if (inRegex) {
+      out += ch;
+      if (ch === '\\' && i + 1 < src.length) {
+        out += next;
+        i++;
+        continue;
+      }
+      if (ch === '[') {
+        inRegexClass = true;
+        continue;
+      }
+      if (ch === ']') {
+        inRegexClass = false;
+        continue;
+      }
+      if (ch === '\n') {
+        inRegex = false;
+        inRegexClass = false;
+        continue;
+      }
+      if (ch === '/' && !inRegexClass) {
+        inRegex = false;
+        lastSig = ')';
+      }
+      continue;
+    }
+
+    if (stripSlashComments && ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (stripSlashComments && ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    if (stripHashComments && ch === '#') {
+      const prev = i > 0 ? src[i - 1] : '\n';
+      // Preserve shell `$#`, `${#var}`, and non-comment tokens like `foo#bar`
+      if (prev === '\n' || prev === '\r' || prev === ' ' || prev === '\t' || prev === ';') {
+        inLineComment = true;
+        continue;
+      }
+    }
+    if (
+      stripSlashComments &&
+      !stripHashComments &&
+      ch === '/' &&
+      (REGEX_PREV.has(lastSig) ||
+        /\b(?:return|typeof|void|throw|case|in|of|new|delete)$/.test(src.slice(Math.max(0, i - 12), i).trimEnd()))
+    ) {
+      inRegex = true;
+      inRegexClass = false;
+      out += ch;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      inStr = ch;
+      out += ch;
+      continue;
+    }
+
+    if (tplBraceStack.length > 0) {
+      if (ch === '{') {
+        tplBraceStack[tplBraceStack.length - 1]++;
+      } else if (ch === '}') {
+        if (tplBraceStack[tplBraceStack.length - 1] === 0) {
+          tplBraceStack.pop();
+          inStr = '`';
+          out += ch;
+          continue;
+        }
+        tplBraceStack[tplBraceStack.length - 1]--;
+      }
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) lastSig = ch;
+  }
+
+  return out;
 }
 
 /**
@@ -125,42 +281,22 @@ export function scanPatternInSource(src, relPath, pattern, options = {}) {
     exemptRanges = [],
   } = options;
 
-  const lines = src.split(/\r?\n/);
+  const rawLines = src.split(/\r?\n/);
+  const strippedSrc =
+    stripSlashComments || stripHashComments
+      ? stripCommentsPreservingLiterals(src, { stripSlashComments, stripHashComments })
+      : src;
+  const cleanLines = strippedSrc.split(/\r?\n/);
   const hits = [];
-  let inBlockComment = false;
   const rx = pattern instanceof RegExp
     ? new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`)
     : new RegExp(pattern, 'g');
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < rawLines.length; i++) {
     if (exemptRanges.some(([start, end]) => i >= start && i <= end)) continue;
 
-    const raw = lines[i];
-    let line = '';
-    if (stripSlashComments) {
-      for (let j = 0; j < raw.length; j++) {
-        if (inBlockComment) {
-          if (raw[j] === '*' && raw[j + 1] === '/') {
-            inBlockComment = false;
-            j++;
-          }
-          continue;
-        }
-        if (raw[j] === '/' && raw[j + 1] === '*') {
-          inBlockComment = true;
-          j++;
-          continue;
-        }
-        line += raw[j];
-      }
-      line = stripLineComments(line);
-    } else {
-      line = raw;
-    }
-
-    if (stripHashComments) {
-      line = line.replace(/(^|\s)#.*$/, '$1');
-    }
+    const raw = rawLines[i];
+    let line = cleanLines[i] ?? '';
 
     for (const ex of exemptLineRegexes) {
       line = line.replace(ex, ' ');
@@ -323,6 +459,6 @@ function main() {
   process.exit(res.ok ? 0 : 1);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main();
 }

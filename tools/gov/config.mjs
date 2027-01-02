@@ -4,8 +4,9 @@
 //
 // config.mjs — Configuration loader, defaults, and path-rule helpers for repo-governance-kit.
 // Zero external dependencies; Node.js >= 20 standard library only.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
   schemaVersion: 1,
@@ -117,20 +118,25 @@ function escapeRegex(str) {
  * into a predicate `(relPath) => boolean`.
  */
 export function compilePathRule(pattern) {
-  const norm = toPosixPath(pattern);
+  let norm = toPosixPath(pattern);
   if (!norm) return () => false;
 
-  if (norm.endsWith('/')) {
-    return (rel) => toPosixPath(rel).startsWith(norm);
-  }
-  if (norm.endsWith('/**')) {
+  const hasGlob = norm.includes('*') || norm.includes('?');
+  const trailingSlash = norm.endsWith('/');
+  if (trailingSlash) {
+    if (!hasGlob) {
+      return (rel) => toPosixPath(rel).startsWith(norm);
+    }
+    norm = `${norm}**`;
+  } else if (norm.endsWith('/**')) {
     const dir = norm.slice(0, -3);
-    return (rel) => {
-      const r = toPosixPath(rel);
-      return r === dir || r.startsWith(`${dir}/`);
-    };
-  }
-  if (!norm.includes('*') && !norm.includes('?')) {
+    if (!dir.includes('*') && !dir.includes('?')) {
+      return (rel) => {
+        const r = toPosixPath(rel);
+        return r === dir || r.startsWith(`${dir}/`);
+      };
+    }
+  } else if (!hasGlob) {
     return (rel) => toPosixPath(rel) === norm;
   }
 
@@ -140,6 +146,9 @@ export function compilePathRule(pattern) {
       if (norm[i + 2] === '/') {
         rx += '(?:.*/)?';
         i += 2;
+      } else if (!trailingSlash && i > 0 && norm[i - 1] === '/' && i + 2 === norm.length) {
+        rx = `${rx.slice(0, -1)}(?:/.*)?`;
+        i += 1;
       } else {
         rx += '.*';
         i += 1;
@@ -216,4 +225,17 @@ export function getCliArg(argv, flag) {
 /** Check whether `--flag` is present in argv. */
 export function hasCliFlag(argv, flag) {
   return argv.includes(flag);
+}
+
+/** Return true when `metaUrl` is the executed CLI entrypoint (resolving symlinks). */
+export function isMainModule(metaUrl, argv1 = process.argv[1]) {
+  if (!argv1) return false;
+  const modPath = fileURLToPath(metaUrl);
+  const entryPath = resolve(argv1);
+  if (entryPath === modPath) return true;
+  try {
+    return realpathSync(entryPath) === realpathSync(modPath);
+  } catch {
+    return false;
+  }
 }

@@ -12,10 +12,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   getCliArg,
   hasCliFlag,
+  isMainModule,
   loadGovernanceConfig,
   matchesAnyPath,
   resolveRepoPath,
@@ -88,6 +88,8 @@ export function loadGitCommits(repoRoot, rangeArgs, { limit = 120, releaseCommit
   const REC = '\x1e';
   const SEP = '\x1f';
   const res = runGit(repoRoot, [
+    '-c',
+    'core.quotepath=false',
     'log',
     '-n',
     String(Math.max(1, limit)),
@@ -159,27 +161,36 @@ export function parseActiveLessonsText(raw, thresholds = {}) {
   const activeSec = hasSection ? raw.slice(activeIdx).replace(/<!--[\s\S]*?-->/g, '') : '';
 
   const entries = [];
-  let titleCount = 0;
-  let currentTitle = '';
+  const lessons = [];
+  const orphanSeenEntries = [];
+  let currentLesson = null;
   for (const line of activeSec.split(/\r?\n/)) {
     const tm = line.match(LESSON_TITLE_RE);
     if (tm) {
-      titleCount++;
-      currentTitle = tm[1].trim();
+      currentLesson = { title: tm[1].trim(), seenEntries: [] };
+      lessons.push(currentLesson);
       continue;
     }
     const sm = line.match(SEEN_DUAL_AXIS_RE);
     if (sm) {
       const dates = [...new Set(sm[3].match(/\d{4}-\d{2}-\d{2}/g) || [])];
-      entries.push({
-        title: currentTitle || '(untitled lesson)',
+      const entry = {
+        title: currentLesson?.title || '(untitled lesson)',
         count: Number.parseInt(sm[1], 10),
         days: Number.parseInt(sm[2], 10),
         dates,
-      });
+      };
+      entries.push(entry);
+      if (currentLesson) currentLesson.seenEntries.push(entry);
+      else orphanSeenEntries.push(entry);
     }
   }
 
+  const titleCount = lessons.length;
+  const missingSeenLessons = lessons.filter((l) => l.seenEntries.length === 0).map((l) => l.title);
+  const duplicateSeenLessons = lessons
+    .filter((l) => l.seenEntries.length > 1)
+    .map((l) => ({ title: l.title, count: l.seenEntries.length }));
   const malformed = entries.filter((e) => !isValidSeenEntry(e));
   return {
     exists: true,
@@ -191,7 +202,10 @@ export function parseActiveLessonsText(raw, thresholds = {}) {
     overCap: lines > maxLines,
     entries,
     titleCount,
-    missingSeen: Math.max(0, titleCount - entries.length),
+    missingSeen: missingSeenLessons.length,
+    missingSeenLessons,
+    duplicateSeenLessons,
+    orphanSeenCount: orphanSeenEntries.length,
     malformed,
     chronic: entries.filter((e) => classifyLesson(e, { chronicDays, acuteHits }) === 'chronic'),
     acute: entries.filter((e) => classifyLesson(e, { chronicDays, acuteHits }) === 'acute'),
@@ -217,6 +231,9 @@ export function analyzeLessonsFile(repoRoot, config) {
       entries: [],
       titleCount: 0,
       missingSeen: 0,
+      missingSeenLessons: [],
+      duplicateSeenLessons: [],
+      orphanSeenCount: 0,
       malformed: [],
       chronic: [],
       acute: [],
@@ -394,6 +411,12 @@ export function formatRetroMarkdown(report) {
           `(${lessons.entries.length} parsed / ${lessons.titleCount} titled) — the dual-axis format is required.`,
       );
     }
+    if ((lessons.duplicateSeenLessons || []).length > 0) {
+      out.push('- **DUPLICATE `Seen N× / Dd` lines inside one lesson** (each active lesson must have exactly one):');
+      for (const d of lessons.duplicateSeenLessons) {
+        out.push(`  - ${d.title} (${d.count} Seen lines)`);
+      }
+    }
     if (lessons.malformed.length > 0) {
       out.push('- **MALFORMED `Seen N× / Dd` metadata** (D must equal the date list and stay <= N):');
       for (const e of lessons.malformed) {
@@ -462,6 +485,6 @@ function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main();
 }

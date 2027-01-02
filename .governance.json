@@ -117,7 +117,7 @@
   },
   "kit": {
     "name": "repo-governance-kit",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "repository": "https://github.com/Acfufu/repo-governance-kit"
   }
 }
