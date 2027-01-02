@@ -108,6 +108,25 @@ final class AppearanceDesignTests: XCTestCase {
         )
     }
 
+    func testAdaptiveColumnCountBalancesRows() {
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 0, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 1, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 2, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 2)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 2, availableWidth: 480, minimumItemWidth: 260, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 3)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: 660, minimumItemWidth: 260, spacing: 10), 2)
+        // 4 items at 3-col width balance into 2x2; at 4-col width they span a single row.
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 4, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 2)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 4, availableWidth: 1252, minimumItemWidth: 260, spacing: 10), 4)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 5, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 3)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 6, availableWidth: 900, minimumItemWidth: 260, spacing: 10), 3)
+        // Degenerate dimensions fall back safely to 1 column.
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: 0, minimumItemWidth: 260, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: .nan, minimumItemWidth: 260, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: 900, minimumItemWidth: 0, spacing: 10), 1)
+        XCTAssertEqual(DesignMath.adaptiveColumnCount(itemCount: 3, availableWidth: 900, minimumItemWidth: 260, spacing: -4), 1)
+    }
+
     func testCalibratedSecondaryAndSemanticInksMeetWCAG45() {
         // Light mode over frosted/pearl card surface (~0.93 luminance).
         let lightSurface = DesignMath.compositeOver(

@@ -218,6 +218,12 @@ public struct AppPaths: Sendable, Equatable {
     public var settingsFile: URL { stateDir.appendingPathComponent("settings.json") }
     public var syncStateFile: URL { stateDir.appendingPathComponent("sync_state.json") }
     public var runtimeFile: URL { stateDir.appendingPathComponent("runtime.json") }
+    /// Persisted mapping of AVD name -> PID spawned by this Alas profile.
+    public var emulatorOwnershipFile: URL { stateDir.appendingPathComponent("emulator_ownership.json") }
+    /// Local launcher control-plane metadata (`socket`, `token`, `pid`, mode 0600).
+    public var shellControlFile: URL { stateDir.appendingPathComponent("shell_control.json") }
+    /// Local Unix-domain socket for launcher-owned control actions (mode 0600).
+    public var shellControlSocketFile: URL { stateDir.appendingPathComponent("shell_control.sock") }
     /// Latest real shell/engine failure snapshot (overwritten per failure).
     public var lastFailureFile: URL { stateDir.appendingPathComponent("last_failure.json") }
     /// Snapshot of the last known-good patch bundle used for rollback.

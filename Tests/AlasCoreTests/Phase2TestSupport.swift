@@ -178,6 +178,7 @@ final class FakeEmulatorProcessControl: EmulatorProcessControl, @unchecked Senda
     var devicesShouldFail: Bool = false
     var timeoutSerials: Set<String> = []
     var shellReplies: [String: FakeShellReply] = [:]
+    var bootCompletedReplies: [String: [String?]] = [:]
     var spawnBlocker: AsyncGate?
     var adbAvdNameDelay: TimeInterval = 0
 
@@ -230,6 +231,12 @@ final class FakeEmulatorProcessControl: EmulatorProcessControl, @unchecked Senda
     func setShellReply(_ reply: FakeShellReply, for serial: String) {
         locked {
             shellReplies[serial] = reply
+        }
+    }
+
+    func setBootCompletedReplies(_ replies: [String?], for serial: String) {
+        locked {
+            bootCompletedReplies[serial] = replies
         }
     }
 
@@ -404,6 +411,21 @@ final class FakeEmulatorProcessControl: EmulatorProcessControl, @unchecked Senda
                 case .text(let value): return value
                 case .timeout: return nil
                 }
+            }
+        }
+        if args == ["-s", serial, "shell", "getprop", "sys.boot_completed"] {
+            locked { shellInvocations.append(invocation) }
+            return locked {
+                guard var queue = bootCompletedReplies[serial], !queue.isEmpty else {
+                    return "1\n"
+                }
+                let next = queue.removeFirst()
+                if !queue.isEmpty {
+                    bootCompletedReplies[serial] = queue
+                } else {
+                    bootCompletedReplies[serial] = [next]
+                }
+                return next
             }
         }
         return nil

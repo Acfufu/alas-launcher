@@ -6,6 +6,7 @@ struct OverviewView: View {
     @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
     @State private var emulatorsExpanded = true
+    @State private var emulatorGridWidth: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -58,9 +59,7 @@ struct OverviewView: View {
                 }
 
                 bentoKPIGrid
-                if hasEmulatorContent {
-                    emulatorStripCard
-                }
+                emulatorsCard
                 taskBoardSection
             }
             .padding(AlasSpacing.section)
@@ -78,17 +77,16 @@ struct OverviewView: View {
         }
     }
 
-    // MARK: 4-Card Bento KPI Grid
+    // MARK: 3-Card Adaptive Bento KPI Grid
 
     private var bentoKPIGrid: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 235), spacing: AlasSpacing.related, alignment: .top)],
+            columns: [GridItem(.adaptive(minimum: 220), spacing: AlasSpacing.related, alignment: .top)],
             alignment: .leading,
             spacing: AlasSpacing.related
         ) {
             engineKPICard
             schedulerKPICard
-            emulatorsKPICard
             queuePulseKPICard
         }
     }
@@ -107,25 +105,39 @@ struct OverviewView: View {
                 AlasStatusBadge(liveText, tone: liveTone, showDot: true)
             },
             footer: {
-                HStack(spacing: 6) {
-                    if let ver = model.health?.version, !ver.isEmpty {
-                        AlasInfoChip("Ver", ver)
-                    }
-                    Spacer(minLength: 4)
-                    if model.phase.isBusy {
+                if model.phase.isBusy {
+                    HStack(spacing: 6) {
+                        if let ver = model.health?.version, !ver.isEmpty {
+                            AlasInfoChip("Ver", ver)
+                        }
+                        Spacer(minLength: 4)
                         ProgressView().controlSize(.small)
-                    } else {
-                        Button(model.isBridgeRunning ? "Restart Engine" : "Start Engine") {
-                            Task {
-                                if model.isBridgeRunning {
-                                    await model.restartEngine()
-                                } else {
-                                    await model.startEngine()
-                                }
+                    }
+                } else {
+                    let actionButton = Button(model.isBridgeRunning ? "Restart Engine" : "Start Engine") {
+                        Task {
+                            if model.isBridgeRunning {
+                                await model.restartEngine()
+                            } else {
+                                await model.startEngine()
                             }
                         }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            if let ver = model.health?.version, !ver.isEmpty {
+                                AlasInfoChip("Ver", ver)
+                            }
+                            Spacer(minLength: 4)
+                            actionButton
+                        }
+                        HStack(spacing: 6) {
+                            Spacer(minLength: 0)
+                            actionButton
+                        }
                     }
                 }
             }
@@ -210,63 +222,6 @@ struct OverviewView: View {
         )
     }
 
-    private var emulatorsKPICard: some View {
-        let snapshot = model.fleetSnapshot
-        let total = snapshot?.avds.count ?? 0
-        let running = snapshot?.avds.filter(\.running).count ?? 0
-        let tier = snapshot?.tier ?? ControlTier(model.settings.emulatorControlTier)
-        let headline = snapshot == nil ? "—" : "\(running) / \(total)"
-        let tone: AlasSemanticTone = {
-            if snapshot?.maaendPresent == true { return .warning }
-            if running > 0 { return .success }
-            return .neutral
-        }()
-        let subtitle: String = {
-            if snapshot?.maaendPresent == true {
-                return String(localized: LocalizedStringResource("MaaEnd running", locale: locale))
-            }
-            if let firstRunning = snapshot?.avds.first(where: \.running) {
-                let portStr = firstRunning.effectivePort.map { ":\($0)" } ?? ""
-                return "\(firstRunning.name) · \(AlasStatusFormat.avdModeLabel(firstRunning.mode, locale: locale))\(portStr)"
-            }
-            return String(localized: LocalizedStringResource("Tier \(tier.rawValue)", locale: locale))
-        }()
-
-        return AlasKPICard(
-            icon: "display",
-            iconTone: tone,
-            title: "Emulators",
-            value: headline,
-            valueTone: tone,
-            subtitle: subtitle,
-            accessory: {
-                AlasStatusBadge(
-                    tier.rawValue,
-                    tone: tier == .selfheal ? .success : (tier == .manual ? .accent : .neutral)
-                )
-            },
-            footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    AlasSegmentedMeterBar(
-                        totalSlots: max(4, min(12, total == 0 ? 6 : total * 2)),
-                        filledSegments: [
-                            AlasMeterSegment(id: "online", value: running, color: .green),
-                        ],
-                        height: 8
-                    )
-                    HStack {
-                        Spacer()
-                        Button("Open") {
-                            model.selectedSection = .emulators
-                        }
-                        .buttonStyle(.glass)
-                        .controlSize(.mini)
-                    }
-                }
-            }
-        )
-    }
-
     private var queuePulseKPICard: some View {
         let runningCount = model.scheduler?.current == nil ? 0 : 1
         let queuedCount = model.scheduler?.pending.count ?? 0
@@ -305,57 +260,129 @@ struct OverviewView: View {
         )
     }
 
-    // MARK: Compact Emulator Quick Strip
+    // MARK: Unified Adaptive Emulators Card
 
-    private var hasEmulatorContent: Bool {
-        if let snapshot = model.fleetSnapshot {
-            return !snapshot.avds.isEmpty || snapshot.maaendPresent || model.fleetActionError != nil
-        }
-        return true
-    }
-
-    private var emulatorStripCard: some View {
+    private var emulatorsCard: some View {
         let snapshot = model.fleetSnapshot
+        let total = snapshot?.avds.count ?? 0
+        let running = snapshot?.avds.filter(\.running).count ?? 0
         let tier = snapshot?.tier ?? ControlTier(model.settings.emulatorControlTier)
+        let headline = snapshot == nil ? "—" : "\(running) / \(total)"
+        let tone: AlasSemanticTone = {
+            if snapshot?.maaendPresent == true { return .warning }
+            if running > 0 { return .success }
+            return .neutral
+        }()
+        let tierTone: AlasSemanticTone = tier == .selfheal ? .success : (tier == .manual ? .accent : .neutral)
+        let collapsedSummary: String? = {
+            guard !emulatorsExpanded, snapshot?.maaendPresent != true,
+                  let firstRunning = snapshot?.avds.first(where: \.running) else {
+                return nil
+            }
+            let portStr = firstRunning.effectivePort.map { ":\($0)" } ?? ""
+            return "\(firstRunning.name) · \(AlasStatusFormat.avdModeLabel(firstRunning.mode, locale: locale))\(portStr)"
+        }()
+
+        let meterBar = AlasSegmentedMeterBar(
+            totalSlots: max(4, min(12, total == 0 ? 6 : total * 2)),
+            filledSegments: [
+                AlasMeterSegment(id: "online", value: running, color: .green),
+            ],
+            height: 7
+        )
+
+        let titleToggle = Button {
+            if theme.reduceMotion {
+                emulatorsExpanded.toggle()
+            } else {
+                withAnimation(.snappy(duration: 0.2)) {
+                    emulatorsExpanded.toggle()
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: emulatorsExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(theme.secondaryText)
+                Image(systemName: "display")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(theme.semanticText(tone))
+                Text("Emulators")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+
+        let headlineText = Text(verbatim: headline)
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(tone == .neutral ? .primary : theme.semanticText(tone))
+            .lineLimit(1)
+
+        let manageButton = Button("Manage") {
+            model.selectedSection = .emulators
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+
+        let tierBadge = AlasStatusBadge(tier.rawValue, tone: tierTone)
+
         return AlasOpticalCard(cornerRadius: AlasRadius.card, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            emulatorsExpanded.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: emulatorsExpanded ? "chevron.down" : "chevron.right")
-                                .font(.caption2.weight(.semibold))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        titleToggle
+                        headlineText
+                        if let collapsedSummary {
+                            Text(collapsedSummary)
+                                .font(.caption)
                                 .foregroundStyle(theme.secondaryText)
-                            Label("Emulator Quick Controls", systemImage: "display")
-                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    if let snapshot {
-                        if snapshot.maaendPresent {
+                        meterBar
+                            .frame(width: 96)
+                        Spacer(minLength: 8)
+                        if snapshot?.maaendPresent == true {
                             AlasStatusBadge(
                                 String(localized: LocalizedStringResource("MaaEnd running", locale: locale)),
                                 tone: .warning,
                                 symbol: "exclamationmark.triangle.fill"
                             )
                         }
-                        AlasStatusBadge(
-                            "\(snapshot.avds.filter(\.running).count)/\(snapshot.avds.count)",
-                            tone: snapshot.avds.contains(where: \.running) ? .success : .neutral,
-                            showDot: true
-                        )
+                        tierBadge
+                        manageButton
                     }
-                    Button("Manage") {
-                        model.selectedSection = .emulators
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            titleToggle
+                            headlineText
+                            Spacer(minLength: 4)
+                            manageButton
+                        }
+                        HStack(spacing: 8) {
+                            meterBar
+                                .frame(minWidth: 64, maxWidth: 140)
+                            if let collapsedSummary {
+                                Text(collapsedSummary)
+                                    .font(.caption)
+                                    .foregroundStyle(theme.secondaryText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer(minLength: 4)
+                            if snapshot?.maaendPresent == true {
+                                AlasStatusBadge(
+                                    String(localized: LocalizedStringResource("MaaEnd running", locale: locale)),
+                                    tone: .warning,
+                                    symbol: "exclamationmark.triangle.fill"
+                                )
+                            }
+                            tierBadge
+                        }
                     }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
                 }
 
                 if emulatorsExpanded {
@@ -366,11 +393,30 @@ struct OverviewView: View {
                                 .font(.callout)
                                 .foregroundStyle(theme.secondaryText)
                         } else {
-                            VStack(spacing: 8) {
-                                ForEach(Array(snapshot.avds.enumerated()), id: \.element.id) { index, avd in
-                                    if index > 0 { AlasSoftSeparator() }
-                                    emulatorQuickRow(avd, snapshot: snapshot, tier: tier)
+                            let spacing: CGFloat = 10
+                            let columnCount = DesignMath.adaptiveColumnCount(
+                                itemCount: snapshot.avds.count,
+                                availableWidth: Double(emulatorGridWidth),
+                                minimumItemWidth: 260,
+                                spacing: Double(spacing)
+                            )
+                            LazyVGrid(
+                                columns: Array(
+                                    repeating: GridItem(.flexible(minimum: 0), spacing: spacing, alignment: .top),
+                                    count: columnCount
+                                ),
+                                alignment: .leading,
+                                spacing: spacing
+                            ) {
+                                ForEach(snapshot.avds) { avd in
+                                    emulatorTile(avd, snapshot: snapshot, tier: tier)
                                 }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { geometry in
+                                geometry.size.width
+                            } action: { newWidth in
+                                emulatorGridWidth = newWidth
                             }
                         }
                         if let error = model.fleetActionError {
@@ -392,14 +438,16 @@ struct OverviewView: View {
         }
     }
 
-    private func emulatorQuickRow(_ avd: AvdStatus, snapshot: FleetSnapshot, tier: ControlTier) -> some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(avd.running ? theme.semanticDot(.success) : theme.semanticDot(.neutral))
-                .frame(width: 7.5, height: 7.5)
+    private func emulatorTile(_ avd: AvdStatus, snapshot: FleetSnapshot, tier: ControlTier) -> some View {
+        let statusDot = Circle()
+            .fill(avd.running ? theme.semanticDot(.success) : theme.semanticDot(.neutral))
+            .frame(width: 7.5, height: 7.5)
+
+        let infoRow = HStack(spacing: 6) {
             Text(avd.name)
                 .font(.callout.weight(.medium))
                 .lineLimit(1)
+                .truncationMode(.middle)
             Text(
                 avd.running
                     ? AlasStatusFormat.avdModeLabel(avd.mode, locale: locale)
@@ -407,10 +455,23 @@ struct OverviewView: View {
             )
             .font(.caption)
             .foregroundStyle(theme.secondaryText)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             if let port = avd.effectivePort {
                 Text(verbatim: ":\(port)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(theme.secondaryText)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            if avd.running && avd.ownership == .external {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(theme.semanticText(.warning))
+                    .help(String(localized: LocalizedStringResource(
+                        "Started outside Alas — quitting its launcher may stop this emulator",
+                        locale: locale
+                    )))
             }
             if let blocked = avd.blockedReason {
                 Image(systemName: "lock.fill")
@@ -418,9 +479,28 @@ struct OverviewView: View {
                     .foregroundStyle(theme.semanticText(.warning))
                     .help("Blocked: \(blocked)")
             }
-            Spacer(minLength: 8)
+        }
+
+        let controls = HStack(spacing: 6) {
+            if model.fleetActionInFlight == avd.name {
+                ProgressView().controlSize(.mini)
+            }
             AlasGlassControlGroup(spacing: 6) {
                 if avd.running {
+                    if avd.ownership == .external {
+                        Button {
+                            Task { await model.restartEmulator(avd: avd.name) }
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!tier.allowsManualControl || avd.blockedReason != nil || model.fleetActionInFlight != nil)
+                        .help(String(localized: LocalizedStringResource(
+                            "Stop and relaunch \(avd.name) under Alas ownership",
+                            locale: locale
+                        )))
+                    }
                     if snapshot.quickSwitch {
                         Button {
                             Task {
@@ -452,6 +532,29 @@ struct OverviewView: View {
                     .buttonStyle(.glass)
                     .controlSize(.small)
                     .disabled(!tier.allowsManualControl || avd.blockedReason != nil || model.fleetActionInFlight != nil)
+                }
+            }
+        }
+
+        return AlasNestedSurface(outerRadius: AlasRadius.card, inset: 5, padding: 9) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    statusDot
+                    infoRow
+                    Spacer(minLength: 6)
+                    controls
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        statusDot
+                        infoRow
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 6) {
+                        Spacer(minLength: 0)
+                        controls
+                    }
                 }
             }
         }

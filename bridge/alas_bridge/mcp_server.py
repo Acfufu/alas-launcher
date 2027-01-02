@@ -40,6 +40,11 @@ Tools
   alas_logs {name, limit?, timeout?}   SSE  /events (log events, ANSI stripped)
   alas_schema {mod?, server?, instance?}
                                        GET  /schema[/{mod}]
+  alas_emulators                       UNIX shell_control.sock emulators.list
+  alas_emulator_start {avd, headless?} UNIX shell_control.sock emulators.start
+  alas_emulator_stop  {avd}            UNIX shell_control.sock emulators.stop
+  alas_emulator_restart {avd, headless?}
+                                       UNIX shell_control.sock emulators.restart
 
 Usage (e.g. in an MCP client config):
   python3 -m alas_bridge.mcp_server [--runtime-json PATH] [--port 22267]
@@ -54,6 +59,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -69,6 +75,9 @@ API_PREFIX = "/api/v1"
 DEFAULT_RUNTIME_JSON = Path.home() / "Library/Application Support/Alas/state/runtime.json"
 DEFAULT_PORT = 22267
 DEFAULT_TIMEOUT = 10.0
+DEFAULT_SHELL_TIMEOUT = 45.0
+SHELL_CONTROL_FILENAME = "shell_control.json"
+MAX_SHELL_RESPONSE_BYTES = 1024 * 1024
 
 LOGGER = logging.getLogger("alas_bridge.mcp_server")
 
@@ -238,6 +247,122 @@ def _https_error(status: int, payload: Any) -> str:
     if status == 0:
         return _payload_text(payload)
     return f"HTTP {status}: {_payload_text(payload)}"
+
+
+@dataclass(frozen=True)
+class ShellControlEndpoint:
+    socket_path: str
+    token: str
+
+
+def shell_control_json_path(
+    explicit: str | os.PathLike[str] | None = None,
+    *,
+    runtime_path: Path | None = None,
+) -> Path:
+    """Resolve ``shell_control.json`` with arg > env > sibling of runtime.json."""
+
+    if explicit:
+        return Path(explicit).expanduser()
+    env = os.environ.get("ALAS_SHELL_CONTROL_JSON", "").strip()
+    if env:
+        return Path(env).expanduser()
+    base = runtime_path if runtime_path is not None else runtime_json_path()
+    return base.parent / SHELL_CONTROL_FILENAME
+
+
+def resolve_shell_control(
+    control_path: Path | None = None,
+    *,
+    runtime_path: Path | None = None,
+) -> ShellControlEndpoint:
+    """Load launcher control socket + token from ``shell_control.json``."""
+
+    path = (
+        control_path
+        if control_path is not None
+        else shell_control_json_path(runtime_path=runtime_path)
+    )
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise RuntimeConfigError(
+            f"launcher control config not found (is Alas.app running?): {path}"
+        ) from exc
+    except OSError as exc:
+        raise RuntimeConfigError(f"cannot read launcher control config {path}: {exc}") from exc
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise RuntimeConfigError(f"launcher control config {path} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeConfigError(f"launcher control config {path} must be a JSON object")
+    raw_socket = data.get("socket")
+    raw_token = data.get("token")
+    sock = raw_socket.strip() if isinstance(raw_socket, str) else ""
+    token = raw_token.strip() if isinstance(raw_token, str) else ""
+    if not sock or not token:
+        raise RuntimeConfigError(
+            f"launcher control config {path} is missing 'socket' or 'token'"
+        )
+    return ShellControlEndpoint(socket_path=sock, token=token)
+
+
+def unix_json(
+    endpoint: ShellControlEndpoint,
+    action: str,
+    params: dict[str, Any] | None = None,
+    *,
+    timeout: float = DEFAULT_SHELL_TIMEOUT,
+) -> tuple[bool, Any]:
+    """Send one newline-delimited JSON command to ``Alas.app`` over AF_UNIX."""
+
+    payload: dict[str, Any] = {"token": endpoint.token, "action": action}
+    if params:
+        payload.update(params)
+    wire = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(timeout)
+            conn.connect(endpoint.socket_path)
+            conn.sendall(wire)
+            chunks: list[bytes] = []
+            total = 0
+            while total < MAX_SHELL_RESPONSE_BYTES:
+                part = conn.recv(4096)
+                if not part:
+                    break
+                chunks.append(part)
+                total += len(part)
+                if b"\n" in part:
+                    break
+    except FileNotFoundError:
+        return False, (
+            f"launcher control socket not found (is Alas.app running?): {endpoint.socket_path}"
+        )
+    except ConnectionRefusedError:
+        return False, (
+            f"launcher control connection refused (is Alas.app running?): {endpoint.socket_path}"
+        )
+    except TimeoutError:
+        return False, "launcher control request timed out"
+    except OSError as exc:
+        return False, f"launcher control connection failed: {exc}"
+
+    raw = b"".join(chunks).split(b"\n", 1)[0].decode("utf-8", "replace").strip()
+    if not raw:
+        return False, "empty response from launcher control socket"
+    try:
+        resp = json.loads(raw)
+    except ValueError as exc:
+        return False, f"invalid JSON from launcher control socket: {exc}"
+    if not isinstance(resp, dict):
+        return False, "malformed response from launcher control socket"
+    if resp.get("ok") is True:
+        return True, resp.get("data")
+    err = resp.get("error") or "error"
+    msg = resp.get("message") or err
+    return False, f"{err}: {msg}" if msg != err else str(err)
 
 
 def _quote_segment(value: str) -> str:
@@ -470,6 +595,61 @@ TOOLS: list[dict[str, Any]] = [
             "required": [],
         },
     },
+    {
+        "name": "alas_emulators",
+        "description": (
+            "Read-only emulator fleet snapshot from Alas.app: control tier, "
+            "MaaEnd mutex state, and each AVD's running/mode/port/pid/serial/"
+            "ownership ('managed'|'external')/blockedReason."
+        ),
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "alas_emulator_start",
+        "description": (
+            "Start an AVD through Alas.app (enforces control tier, MaaEnd mutex, "
+            "MoltenVK ICD pinning and launcher process ownership)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "avd": {"type": "string"},
+                "headless": {
+                    "type": "boolean",
+                    "description": "Optional display mode override; omit to use launcher default.",
+                },
+            },
+            "required": ["avd"],
+        },
+    },
+    {
+        "name": "alas_emulator_stop",
+        "description": "Gracefully stop a running AVD via adb emu kill through Alas.app.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"avd": {"type": "string"}},
+            "required": ["avd"],
+        },
+    },
+    {
+        "name": "alas_emulator_restart",
+        "description": (
+            "Gracefully restart a running AVD through Alas.app (preserves current "
+            "mode unless headless is set; also takes over externally-started emulators "
+            "into Alas.app ownership)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "avd": {"type": "string"},
+                "headless": {
+                    "type": "boolean",
+                    "description": "Optional target display mode; omit to keep current mode.",
+                },
+            },
+            "required": ["avd"],
+        },
+    },
 ]
 
 class McpServer:
@@ -479,15 +659,27 @@ class McpServer:
         self,
         *,
         runtime_json: str | os.PathLike[str] | None = None,
+        shell_control_json: str | os.PathLike[str] | None = None,
         port_override: int | None = None,
         http_timeout: float = DEFAULT_TIMEOUT,
+        shell_timeout: float = DEFAULT_SHELL_TIMEOUT,
     ):
         self.runtime_path = runtime_json_path(runtime_json)
+        self.shell_control_path = (
+            Path(shell_control_json).expanduser() if shell_control_json else None
+        )
         self.port_override = port_override
         self.http_timeout = http_timeout
+        self.shell_timeout = shell_timeout
 
     def endpoint(self) -> Endpoint:
         return resolve_endpoint(self.runtime_path, port_override=self.port_override)
+
+    def shell_control_endpoint(self) -> ShellControlEndpoint:
+        return resolve_shell_control(
+            self.shell_control_path,
+            runtime_path=self.runtime_path,
+        )
 
     # -- tool implementations ------------------------------------------------
 
@@ -510,6 +702,22 @@ class McpServer:
         if status == 200:
             return True, _payload_text(payload)
         return False, _https_error(status, payload)
+
+    def _call_shell(
+        self,
+        action: str,
+        params: dict[str, Any] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[bool, str]:
+        endpoint = self.shell_control_endpoint()
+        ok, payload = unix_json(
+            endpoint,
+            action,
+            params,
+            timeout=self.shell_timeout if timeout is None else timeout,
+        )
+        return ok, _payload_text(payload)
 
     def call_tool(self, name: str, args: dict[str, Any]) -> tuple[bool, str]:
         args = args or {}
@@ -575,6 +783,24 @@ class McpServer:
             if params:
                 path = f"{path}?{urllib.parse.urlencode(params)}"
             return self._call_json("GET", path)
+        if name == "alas_emulators":
+            return self._call_shell("emulators.list", timeout=self.http_timeout)
+        if name in ("alas_emulator_start", "alas_emulator_stop", "alas_emulator_restart"):
+            avd = str(args.get("avd", "")).strip()
+            if not avd:
+                return False, "missing required argument: avd"
+            shell_params: dict[str, Any] = {"avd": avd}
+            if name != "alas_emulator_stop" and "headless" in args and args["headless"] is not None:
+                headless = args["headless"]
+                if not isinstance(headless, bool):
+                    return False, "invalid argument: headless must be a boolean"
+                shell_params["headless"] = headless
+            action_map = {
+                "alas_emulator_start": "emulators.start",
+                "alas_emulator_stop": "emulators.stop",
+                "alas_emulator_restart": "emulators.restart",
+            }
+            return self._call_shell(action_map[name], shell_params)
         return False, f"unknown tool: {name}"
 
     # -- MCP JSON-RPC dispatch -------------------------------------------------
@@ -664,6 +890,14 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--shell-control-json",
+        default=None,
+        help=(
+            "path to shell_control.json (overrides ALAS_SHELL_CONTROL_JSON; "
+            "default sibling of runtime.json)"
+        ),
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=None,
@@ -684,6 +918,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     server = McpServer(
         runtime_json=args.runtime_json,
+        shell_control_json=args.shell_control_json,
         port_override=args.port,
         http_timeout=args.http_timeout,
     )

@@ -17,8 +17,8 @@ Prebuilt packages are on [GitHub Releases](https://github.com/Acfufu/alas-launch
 - **Native UI**: SwiftUI + AppKit main window, dedicated settings window, and a `MenuBarExtra` popover. Hiding the main window switches the app to a menu-bar-only process (Dock icon hidden); `ProcessInfo` activity suppresses App Nap while the bridge or scheduler is active.
 - **Managed runtime**: the `.app` bundle is read-only. At first launch the app creates a `uv`-managed venv from `python-env/uv.lock`, clones `LmeSzinc/master`, applies the patch queue, and projects a `runtime/` directory of symlinks for ALAS. Updates run from inside the app.
 - **Patch series with seamless rollback**: all upstream changes converge into a patch series pinned to a base commit; each sync applies it with 3-way merge onto the unmodified upstream source and runs an import smoke test; a daily upstream canary detects drift; any failure seamlessly rolls back to the last-good bundle snapshot; each patch records its upstream adoption status (Forwarded / Applied-Upstream).
-- **Emulator fleet control**: scans AVDs, starts/stops them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds). An idle auto-restart tier selector (Off / Conservative / Standard / Aggressive, Standard by default) restarts headless AVDs in quiet windows: Conservative after 6 hours of uptime, Standard after 60 minutes of accumulated ALAS activity, Aggressive after 30 minutes; the active tiers keep the 6-hour uptime fallback.
-- **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (8 tools); OCR backend selectable between CPU (default) and ANE/CoreML.
+- **Emulator fleet control**: scans AVDs, starts/stops/restarts them (windowed or headless, optional quick switch), pins the MoltenVK ICD, detects the MaaEnd mutex, and keeps passive crash/stuck detection active across all tiers; persists Alas-managed PIDs, flags externally-started emulators (with one-click takeover restart and quiet-window auto-takeover), and offers an optional self-heal tier (auto-revive crashes, halt on crash loops within 300 seconds, and auto-restart ALAS schedulers that died alongside the emulator once boot completes). An idle auto-restart tier selector (Off / Conservative / Standard / Aggressive, Standard by default) restarts headless AVDs in quiet windows: Conservative after 6 hours of uptime, Standard after 60 minutes of accumulated ALAS activity, Aggressive after 30 minutes; the active tiers keep the 6-hour uptime fallback.
+- **Notifications, MCP, and OCR**: local system notifications plus OnePush relay; a local stdio MCP server (12 tools: 8 bridge tools plus 4 emulator tools executed by `Alas.app` over an authenticated local Unix socket); OCR backend selectable between CPU (default) and ANE/CoreML.
 - **Operations and diagnostics**: log terminal with day/size retention, multi-instance configuration, update and rollback status, and a diagnostics page.
 
 ## Quick start
@@ -81,7 +81,7 @@ The legacy Tauri shell files (`src/`, `ui/`, `assets/patches/`, `Cargo.toml`, et
 | `~/Library/Application Support/Alas/venv/` | `uv`-managed Python environment |
 | `~/Library/Application Support/Alas/config/` | `alas.json` and multi-instance configs |
 | `~/Library/Application Support/Alas/models/` | OCR weights (64 MB ONNX + ANE) |
-| `~/Library/Application Support/Alas/state/` | `settings.json`, `runtime.json`, `sync_state.json`, `last_failure.json`, `last_good_patch_bundle/` |
+| `~/Library/Application Support/Alas/state/` | `settings.json`, `runtime.json`, `shell_control.json` / `shell_control.sock`, `emulator_ownership.json`, `sync_state.json`, `last_failure.json`, `last_good_patch_bundle/` |
 | `~/Library/Application Support/Alas/runtime/` | bridge working-directory projection (config/logs/upstream symlinks) |
 | `~/Library/Logs/Alas/` | `YYYY-MM-DD_<instance>.txt`, `error/<ts>/`, `bridge.log`, and `shell.log` (shell logs, 5 MB × 3 rotation) |
 
@@ -158,7 +158,7 @@ Every part of this mechanism has an established industry name; this repo's prima
 
 ## MCP server
 
-The local stdio MCP server lives at `/Applications/Alas.app/Contents/Resources/mcp/mcp_server.py` (no third-party dependencies, Python 3.11+). Copy the client JSON configuration from Settings → MCP & Diagnostics; the server reads the port and bearer token from `state/runtime.json` and calls the loopback `127.0.0.1/api/v1` bridge. Tools: `alas_health`, `alas_instances`, `alas_scheduler_status`, `alas_scheduler_start`, `alas_scheduler_stop`, `alas_notify`, `alas_logs`, `alas_schema`.
+The local stdio MCP server lives at `/Applications/Alas.app/Contents/Resources/mcp/mcp_server.py` (no third-party dependencies, Python 3.11+). Copy the client JSON configuration from Settings → MCP & Diagnostics; the server reads the port and bearer token from `state/runtime.json` to call the loopback `127.0.0.1/api/v1` bridge, and automatically discovers the sibling `state/shell_control.json` / `shell_control.sock` (mode 0600, same-UID peer check, bearer token) to route emulator control through `Alas.app`. Tools (12): `alas_health`, `alas_instances`, `alas_scheduler_status`, `alas_scheduler_start`, `alas_scheduler_stop`, `alas_notify`, `alas_logs`, `alas_schema`, `alas_emulators`, `alas_emulator_start`, `alas_emulator_stop`, `alas_emulator_restart`.
 
 ## Rollback manual
 

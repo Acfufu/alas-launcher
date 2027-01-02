@@ -197,6 +197,7 @@ extension AppModel {
         schedulerActionBusy = true
         lastActionError = nil
         defer { schedulerActionBusy = false }
+        schedulerRecoveryTracker.markManualStart(instance: instanceName)
         do {
             _ = try await client.startInstance(name: instanceName, function: "scheduler")
             await refreshInstances()
@@ -216,6 +217,7 @@ extension AppModel {
         schedulerActionBusy = true
         lastActionError = nil
         defer { schedulerActionBusy = false }
+        schedulerRecoveryTracker.markManualStop(instance: instanceName)
         do {
             _ = try await client.stopInstance(name: instanceName, function: nil)
             await refreshInstances()

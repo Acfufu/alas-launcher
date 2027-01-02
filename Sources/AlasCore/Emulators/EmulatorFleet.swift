@@ -14,14 +14,17 @@ public actor EmulatorFleet {
 
     private let settingsProvider: @Sendable () -> AppSettings
     private let processControl: any EmulatorProcessControl
+    private let ownershipStore: EmulatorOwnershipStore?
     private let now: @Sendable () -> Date
     private let sleeper: @Sendable (TimeInterval) async throws -> Void
 
     public private(set) var snapshot: FleetSnapshot
 
     private var opInFlight = false
+    private var pollInFlight = false
     private var healState: [String: HealTrack] = [:]
     private var expectedStops: [String: Date] = [:]
+    private var managedPIDs: [String: Int32]
     private struct IdleAnchor {
         var pid: Int32?
         var since: Date
@@ -40,9 +43,10 @@ public actor EmulatorFleet {
 
     public init(
         environment: EmulatorEnvironment = .detect(),
-        paths: AppPaths = AppPaths(),
+        paths: AppPaths? = nil,
         settingsProvider: (@Sendable () -> AppSettings)? = nil,
         processControl: any EmulatorProcessControl = SystemEmulatorProcessControl(),
+        ownershipStore: EmulatorOwnershipStore? = nil,
         policy: EmulatorFleetPolicy = EmulatorFleetPolicy(),
         now: @escaping @Sendable () -> Date = { Date() },
         sleeper: @escaping @Sendable (TimeInterval) async throws -> Void = { seconds in
@@ -55,11 +59,14 @@ public actor EmulatorFleet {
         if let settingsProvider {
             provider = settingsProvider
         } else {
-            let store = AppSettingsStore(paths: paths)
+            let store = AppSettingsStore(paths: paths ?? AppPaths())
             provider = { store.load() }
         }
         self.settingsProvider = provider
         self.processControl = processControl
+        let resolvedOwnershipStore = ownershipStore ?? paths.map { EmulatorOwnershipStore(paths: $0) }
+        self.ownershipStore = resolvedOwnershipStore
+        self.managedPIDs = resolvedOwnershipStore?.load() ?? [:]
         self.now = now
         self.sleeper = sleeper
         let settings = provider()
@@ -137,21 +144,42 @@ public actor EmulatorFleet {
         let serials = await serialsByAVD()
         let inventory = avdInventory()
         let observedNow = now()
+        var ownershipDirty = false
         for name in inventory {
             let qemu = scan.running[name]
             let runningFlag = qemu != nil || serials[name] != nil
             if runningFlag {
+                if let tracked = managedPIDs[name], qemu?.pid != tracked {
+                    managedPIDs.removeValue(forKey: name)
+                    ownershipDirty = true
+                }
                 if let anchor = idleAnchors[name], anchor.pid == qemu?.pid { continue }
                 idleAnchors[name] = IdleAnchor(pid: qemu?.pid, since: observedNow)
             } else {
+                if managedPIDs.removeValue(forKey: name) != nil {
+                    ownershipDirty = true
+                }
                 idleAnchors.removeValue(forKey: name)
             }
+        }
+        if ownershipDirty {
+            ownershipStore?.save(managedPIDs)
         }
         let avds: [AvdStatus] = inventory.map { name in
             let qemu = scan.running[name]
             let runningFlag = qemu != nil || serials[name] != nil
             let mode: EmulatorRunMode? = runningFlag ? qemu.map { $0.headless ? .headless : .windowed } : nil
             let serial = serials[name] ?? qemu?.port.map { "emulator-\($0)" }
+            let ownership: EmulatorOwnership?
+            if runningFlag {
+                if let pid = qemu?.pid, managedPIDs[name] == pid {
+                    ownership = .managed
+                } else {
+                    ownership = .external
+                }
+            } else {
+                ownership = nil
+            }
             return AvdStatus(
                 name: name,
                 running: runningFlag,
@@ -164,7 +192,8 @@ public actor EmulatorFleet {
                     tier: tier,
                     name: name,
                     maaendPresent: scan.maaendPresent
-                )
+                ),
+                ownership: ownership
             )
         }
         let updated = FleetSnapshot(
@@ -268,6 +297,95 @@ public actor EmulatorFleet {
         try await switchModeWith(avd: avd, targetHeadless: targetHeadless, pre: pre)
     }
 
+    /// Graceful stop and relaunch under Alas ownership (takeover / restart).
+    /// Unlike `switchMode`, works without `emulatorQuickSwitch` and preserves
+    /// the current display mode unless `headless` is explicitly supplied.
+    /// Every gate (tier, MaaEnd mutex, AVD, binary, running/serial) is checked
+    /// BEFORE `emu kill`; post-kill gate failure halts self-heal for the AVD.
+    @discardableResult
+    public func restart(avd: String, headless: Bool? = nil) async throws -> Int32 {
+        guard acquirePermit() else { throw EmulatorFleetError.busy }
+        defer { releasePermit() }
+
+        let settings = settingsProvider()
+        let tier = ControlTier(settings.emulatorControlTier)
+        guard tier.allowsManualControl else { throw EmulatorFleetError.readOnly }
+        let scan = await scanProcesses()
+        if let reason = startBlockReason(tier: tier, name: avd, maaendPresent: scan.maaendPresent) {
+            throw EmulatorFleetError.fromBlockReason(reason) ?? .maaendMutex
+        }
+        guard avdInventory().contains(avd) else { throw EmulatorFleetError.noSuchAVD }
+        guard FileManager.default.fileExists(atPath: environment.emulatorURL.path) else {
+            throw EmulatorFleetError.emulatorBinaryMissing
+        }
+        let serials = await serialsByAVD()
+        let qemu = scan.running[avd]
+        let serial = serials[avd]
+        guard qemu != nil || serial != nil else { throw EmulatorFleetError.notRunning }
+        guard let serial else { throw EmulatorFleetError.notReady }
+        let targetHeadless = headless ?? qemu?.headless ?? settings.emulatorDefaultHeadless
+
+        markExpectedStop(name: avd)
+        guard await runAdb(
+            ["-s", serial, "emu", "kill"],
+            timeout: policy.emuKillTimeout
+        ) != nil else {
+            clearExpectedStop(name: avd)
+            throw EmulatorFleetError.adbFailed
+        }
+
+        let deadline = now().addingTimeInterval(policy.switchStopTimeout)
+        var exited = false
+        while true {
+            if !(await isAVDRunning(avd)) {
+                exited = true
+                break
+            }
+            if now() >= deadline { break }
+            do {
+                try await sleeper(policy.switchStopPoll)
+            } catch {
+                setHalt(name: avd)
+                throw EmulatorFleetError.stopTimeout
+            }
+        }
+        if !exited {
+            setHalt(name: avd)
+            throw EmulatorFleetError.stopTimeout
+        }
+        if policy.switchPostExitSettle > 0 {
+            do {
+                try await sleeper(policy.switchPostExitSettle)
+            } catch {
+                setHalt(name: avd)
+                throw EmulatorFleetError.stopTimeout
+            }
+        }
+
+        let freshSettings = settingsProvider()
+        let freshTier = ControlTier(freshSettings.emulatorControlTier)
+        let freshScan = await scanProcesses()
+        if let reason = startBlockReason(
+            tier: freshTier,
+            name: avd,
+            maaendPresent: freshScan.maaendPresent
+        ) {
+            setHalt(name: avd)
+            throw EmulatorFleetError.fromBlockReason(reason) ?? .maaendMutex
+        }
+
+        let pid: Int32
+        do {
+            pid = try await spawnEmulator(avd: avd, headless: targetHeadless)
+            clearHaltWithMode(name: avd, headless: targetHeadless)
+        } catch {
+            setHalt(name: avd)
+            throw error
+        }
+        idleAnchors.removeValue(forKey: avd)
+        return pid
+    }
+
     // MARK: Idle maintenance
 
     /// Feed one ALAS activity sample (`true` while a task runs or a tool is
@@ -289,8 +407,10 @@ public actor EmulatorFleet {
     /// `EmulatorIdleRestartMode`: `.conservative` needs uptime ≥
     /// `policy.idleRestartThreshold`; `.standard`/`.aggressive` need cumulative
     /// ALAS-active time ≥ the mode's threshold, with the same uptime fallback.
+    /// When `includeExternal` is `true`, externally-started headless AVDs also
+    /// qualify so the guardian can take them over in the next quiet window.
     /// Anchors are refreshed by `refresh()`; windowed AVDs are never eligible.
-    public func idleRestartCandidates() -> [String] {
+    public func idleRestartCandidates(includeExternal: Bool = false) -> [String] {
         let mode = settingsProvider().emulatorIdleRestartMode
         guard mode.isEnabled else { return [] }
         let observedNow = now()
@@ -298,6 +418,9 @@ public actor EmulatorFleet {
             guard avd.running, avd.mode == .headless,
                   let anchor = idleAnchors[avd.name]
             else { return nil }
+            if includeExternal && avd.ownership == .external {
+                return avd.name
+            }
             let uptimeDue = observedNow.timeIntervalSince(anchor.since) >= policy.idleRestartThreshold
             if let activeThreshold = mode.activeThreshold {
                 return anchor.activeSeconds >= activeThreshold || uptimeDue ? avd.name : nil
@@ -435,9 +558,48 @@ public actor EmulatorFleet {
         }
     }
 
+    /// Trigger one immediate self-heal / passive-detection cycle (e.g. when an
+    /// ALAS instance exits abnormally, to avoid waiting for the 15s tick).
+    public func pollSelfHealNow() async {
+        await pollSelfHealOnce()
+    }
+
+    /// Poll `sys.boot_completed` until the guest finishes booting (`"1"`) or
+    /// `timeout` elapses. Used before auto-restarting a crashed ALAS instance
+    /// after `.crashRevived`.
+    public func waitForBootCompleted(
+        avd: String,
+        timeout: TimeInterval = 60,
+        pollInterval: TimeInterval = 1.0
+    ) async -> Bool {
+        let deadline = now().addingTimeInterval(max(0, timeout))
+        let step = max(0.05, pollInterval)
+        while true {
+            if let serial = (await serialsByAVD())[avd] {
+                let output = await runAdb(
+                    ["-s", serial, "shell", "getprop", "sys.boot_completed"],
+                    timeout: policy.stuckProbeTimeout
+                )
+                if let output, output.trimmingCharacters(in: .whitespacesAndNewlines) == "1" {
+                    return true
+                }
+            }
+            let remaining = deadline.timeIntervalSince(now())
+            if remaining <= 0 { return false }
+            do {
+                try await sleeper(min(step, remaining))
+            } catch {
+                return false
+            }
+        }
+    }
+
     /// One poll cycle (internal so tests can drive it deterministically with
     /// an injected clock). Mirrors `spawn_self_heal_poller` loop body.
     func pollSelfHealOnce() async {
+        guard !pollInFlight else { return }
+        pollInFlight = true
+        defer { pollInFlight = false }
         let revisions: [String: UInt64] = healState.mapValues { $0.revision }
         let settings = settingsProvider()
         let tier = ControlTier(settings.emulatorControlTier)
@@ -717,6 +879,8 @@ public actor EmulatorFleet {
         )
         switch await processControl.spawnDetached(invocation) {
         case .success(let pid):
+            managedPIDs[avd] = pid
+            ownershipStore?.save(managedPIDs)
             return pid
         case .failure(let error):
             throw EmulatorFleetError.spawnFailed(String(describing: error))

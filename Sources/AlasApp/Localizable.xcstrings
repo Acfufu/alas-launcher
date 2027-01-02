@@ -2927,28 +2927,6 @@
         }
       }
     },
-    "Emulator Quick Controls": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エミュレータクイック操作"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模拟器快控"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模擬器快控"
-          }
-        }
-      }
-    },
     "Emulator control tier": {
       "localizations": {
         "ja": {
@@ -3803,6 +3781,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "匯出…"
+          }
+        }
+      }
+    },
+    "External": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部起動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部啟動"
           }
         }
       }
@@ -8361,6 +8361,28 @@
         }
       }
     },
+    "Restart %@ failed: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の再起動に失敗しました：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启 %@ 失败：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重啟 %@ 失敗：%@"
+          }
+        }
+      }
+    },
     "Restart Engine": {
       "localizations": {
         "ja": {
@@ -10253,6 +10275,28 @@
         }
       }
     },
+    "Started outside Alas — quitting its launcher may stop this emulator": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alas 外で起動 — 起動元アプリを終了するとエミュレータが停止する可能性があります"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非 Alas 启动 — 退出其启动方可能导致此模拟器中断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非 Alas 啟動 — 結束其啟動端可能導致此模擬器中斷"
+          }
+        }
+      }
+    },
     "Starting bridge": {
       "localizations": {
         "ja": {
@@ -10447,6 +10491,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "停止並以另一模式重新啟動 %@"
+          }
+        }
+      }
+    },
+    "Stop and relaunch %@ under Alas ownership": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を安全に停止し、Alas 管理下で再起動します"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "优雅停止并以 Alas 托管身份重新拉起 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "優雅停止並以 Alas 託管身分重新啟動 %@"
           }
         }
       }
@@ -10667,6 +10733,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "正在同步上游並套用補丁"
+          }
+        }
+      }
+    },
+    "Take over": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引き継いで再起動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管重启"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管重啟"
           }
         }
       }
@@ -11041,28 +11129,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "檔位"
-          }
-        }
-      }
-    },
-    "Tier %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ティア %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "档位 %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "檔位 %@"
           }
         }
       }

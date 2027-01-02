@@ -1,18 +1,21 @@
 import Foundation
+import Darwin
 
 /// Side-effect boundary for the emulator fleet: bounded probe execution and
 /// detached emulator spawn. Production uses `SystemEmulatorProcessControl`
 /// (async off-main `SystemCommandRunner` with timeout + SIGTERM→SIGKILL +
-/// reap; detached `Process` with null stdio). Tests inject fakes and NEVER
-/// spawn a real emulator or mutate a real adb device.
+/// reap; detached `posix_spawn` in its own process group with null stdio).
+/// Tests inject fakes and NEVER spawn a real emulator or mutate a real adb
+/// device.
 public protocol EmulatorProcessControl: Sendable {
     /// Run a bounded probe. Returns stdout ONLY on exit 0 within the
     /// invocation timeout; `nil` on spawn failure, non-zero exit or timeout
     /// (child killed and reaped). Mirrors Rust `run_with_timeout`.
     func runProbe(_ invocation: CommandInvocation) async -> String?
 
-    /// Spawn an emulator process detached (null stdio) and return its pid
-    /// without waiting for exit. The child may outlive the launcher.
+    /// Spawn an emulator process detached (own process group, null stdio) and
+    /// return its pid without waiting for exit. The child may outlive the
+    /// launcher.
     func spawnDetached(_ invocation: CommandInvocation) async -> Result<Int32, EmulatorProcessControlError>
 }
 
@@ -38,55 +41,141 @@ public struct SystemEmulatorProcessControl: EmulatorProcessControl {
         return output.stdout
     }
 
+    /// Spawns the emulator via `posix_spawn` with `POSIX_SPAWN_SETPGROUP`
+    /// (`pgroup = 0`) and `POSIX_SPAWN_CLOEXEC_DEFAULT` so it runs in its own
+    /// POSIX process group (immune to controlling-terminal `SIGHUP` when
+    /// `AlasDev` is launched from a shell) while staying in the launcher's
+    /// LaunchServices birth band (`USER_INTERACTIVE`) and BTM approval.
     public func spawnDetached(
         _ invocation: CommandInvocation
     ) async -> Result<Int32, EmulatorProcessControlError> {
-        let process = Process()
-        process.executableURL = invocation.executable
-        process.arguments = invocation.arguments
+        var actions: posix_spawn_file_actions_t?
+        var attributes: posix_spawnattr_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+
+        var flags: Int16 = Int16(POSIX_SPAWN_SETPGROUP)
+        #if os(macOS)
+        flags |= Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)
+        #endif
+        let setFlagsResult = posix_spawnattr_setflags(&attributes, flags)
+        guard setFlagsResult == 0 else {
+            return .failure(.launchFailed("posix_spawn setflags failed (errno \(setFlagsResult))"))
+        }
+        let pgroupResult = posix_spawnattr_setpgroup(&attributes, 0)
+        guard pgroupResult == 0 else {
+            return .failure(.launchFailed("posix_spawn setpgroup failed (errno \(pgroupResult))"))
+        }
+
         if let workingDirectory = invocation.workingDirectory {
-            process.currentDirectoryURL = workingDirectory
-        }
-        if let overrides = invocation.environment {
-            var env = ProcessInfo.processInfo.environment
-            for (key, value) in overrides {
-                env[key] = value
+            let chdirResult = workingDirectory.path.withCString { path in
+                posix_spawn_file_actions_addchdir(&actions, path)
             }
-            process.environment = env
+            guard chdirResult == 0 else {
+                return .failure(.launchFailed("posix_spawn addchdir failed (errno \(chdirResult))"))
+            }
         }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return .failure(.launchFailed(String(describing: error)))
+
+        let devNull = "/dev/null"
+        let stdinResult = devNull.withCString { path in
+            posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, path, O_RDONLY, 0)
         }
-        let pid = process.processIdentifier
-        DetachedProcessRegistry.shared.track(process)
+        guard stdinResult == 0 else {
+            return .failure(.launchFailed("posix_spawn stdin open failed (errno \(stdinResult))"))
+        }
+        let stdoutResult = devNull.withCString { path in
+            posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, path, O_WRONLY, 0)
+        }
+        guard stdoutResult == 0 else {
+            return .failure(.launchFailed("posix_spawn stdout open failed (errno \(stdoutResult))"))
+        }
+        let stderrResult = devNull.withCString { path in
+            posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, path, O_WRONLY, 0)
+        }
+        guard stderrResult == 0 else {
+            return .failure(.launchFailed("posix_spawn stderr open failed (errno \(stderrResult))"))
+        }
+
+        var mergedEnv = ProcessInfo.processInfo.environment
+        if let overrides = invocation.environment {
+            for (key, value) in overrides {
+                mergedEnv[key] = value
+            }
+        }
+
+        let executablePath = invocation.executable.path
+        let argvStrings = [executablePath] + invocation.arguments
+        let envpStrings = mergedEnv.map { "\($0.key)=\($0.value)" }
+        let argv = Self.makeCStringArray(argvStrings)
+        let envp = Self.makeCStringArray(envpStrings)
+        defer {
+            Self.freeCStringArray(argv)
+            Self.freeCStringArray(envp)
+        }
+
+        var pid: pid_t = 0
+        let spawnResult = executablePath.withCString { path in
+            posix_spawn(&pid, path, &actions, &attributes, argv, envp)
+        }
+        guard spawnResult == 0 else {
+            let message = String(cString: strerror(spawnResult))
+            return .failure(.launchFailed("posix_spawn failed (errno \(spawnResult)): \(message)"))
+        }
+
+        DetachedProcessReaper.shared.track(pid)
         return .success(pid)
+    }
+
+    private static func makeCStringArray(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] {
+        var result = strings.map { strdup($0) }
+        result.append(nil)
+        return result
+    }
+
+    private static func freeCStringArray(_ array: [UnsafeMutablePointer<CChar>?]) {
+        for ptr in array where ptr != nil {
+            free(ptr)
+        }
     }
 }
 
-/// Retains spawned `Process` objects until they terminate so Foundation's
-/// internal child monitor can reap them (no zombie accumulation). The
-/// emulator may outlive the launcher; no exit-time kill is registered.
-private final class DetachedProcessRegistry: @unchecked Sendable {
-    static let shared = DetachedProcessRegistry()
+/// Passively reaps detached child PIDs when they exit so no zombies accumulate
+/// while the launcher is running. Never signals or kills tracked children on
+/// launcher exit.
+private final class DetachedProcessReaper: @unchecked Sendable {
+    static let shared = DetachedProcessReaper()
 
     private let lock = NSLock()
-    private var processes: [Int32: Process] = [:]
+    private let queue = DispatchQueue(label: "moe.taiho.alas.emulator-reaper", qos: .utility)
+    private var sources: [pid_t: DispatchSourceProcess] = [:]
 
-    func track(_ process: Process) {
-        let pid = process.processIdentifier
-        lock.lock()
-        processes[pid] = process
-        lock.unlock()
-        process.terminationHandler = { [weak self] exited in
-            guard let self else { return }
-            self.lock.lock()
-            self.processes.removeValue(forKey: exited.processIdentifier)
-            self.lock.unlock()
+    func track(_ pid: pid_t) {
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
+        source.setEventHandler { [weak self] in
+            var status: Int32 = 0
+            _ = waitpid(pid, &status, WNOHANG)
+            self?.finish(pid)
         }
+        lock.lock()
+        sources[pid] = source
+        lock.unlock()
+        source.resume()
+
+        // Guard against a child that exited before the source registered.
+        queue.async { [weak self] in
+            var status: Int32 = 0
+            if waitpid(pid, &status, WNOHANG) > 0 {
+                self?.finish(pid)
+            }
+        }
+    }
+
+    private func finish(_ pid: pid_t) {
+        lock.lock()
+        let source = sources.removeValue(forKey: pid)
+        lock.unlock()
+        source?.cancel()
     }
 }

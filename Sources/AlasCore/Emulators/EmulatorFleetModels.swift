@@ -105,6 +105,44 @@ public enum EmulatorRunMode: String, Codable, Sendable, Equatable {
     public var headless: Bool { self == .headless }
 }
 
+/// Whether a running emulator process was spawned by this Alas profile
+/// (`managed`) or originated externally (e.g. an IDE terminal / script).
+public enum EmulatorOwnership: String, Codable, Sendable, Equatable {
+    case managed
+    case external
+}
+
+/// Atomic persistence for `<dataRoot>/state/emulator_ownership.json`
+/// (`[avdName: qemuPID]`) so Alas recognizes emulators it spawned even across
+/// launcher restarts.
+public struct EmulatorOwnershipStore: Sendable {
+    public let fileURL: URL
+
+    public init(paths: AppPaths) {
+        self.fileURL = paths.emulatorOwnershipFile
+    }
+
+    public init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    /// Load persisted AVD -> PID map; missing or corrupt files return `[:]`.
+    public func load() -> [String: Int32] {
+        guard FileManager.default.fileExists(atPath: fileURL.path),
+              let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([String: Int32].self, from: data) else {
+            return [:]
+        }
+        return decoded.filter { !$0.key.isEmpty && $0.value > 0 }
+    }
+
+    /// Atomically persist the AVD -> PID map.
+    public func save(_ map: [String: Int32]) {
+        let sanitized = map.filter { !$0.key.isEmpty && $0.value > 0 }
+        _ = try? AtomicFile.writeJSON(sanitized, to: fileURL)
+    }
+}
+
 /// Running qemu metadata parsed from one `ps` command line.
 public struct QemuProcessInfo: Sendable, Equatable, Codable {
     public let port: UInt16?
@@ -297,6 +335,9 @@ public struct AvdStatus: Sendable, Equatable, Codable, Identifiable {
     public let serial: String?
     /// Block code for a manual start: `read-only` | `maaend-mutex`.
     public let blockedReason: String?
+    /// Process ownership when running (`managed` = spawned by this Alas profile;
+    /// `external` = started outside Alas; `nil` = stopped).
+    public let ownership: EmulatorOwnership?
 
     public var id: String { name }
     public var headless: Bool? { mode.map { $0 == .headless } }
@@ -310,7 +351,8 @@ public struct AvdStatus: Sendable, Equatable, Codable, Identifiable {
         pinnedPort: UInt16?,
         pid: Int32?,
         serial: String?,
-        blockedReason: String?
+        blockedReason: String?,
+        ownership: EmulatorOwnership? = nil
     ) {
         self.name = name
         self.running = running
@@ -320,6 +362,7 @@ public struct AvdStatus: Sendable, Equatable, Codable, Identifiable {
         self.pid = pid
         self.serial = serial
         self.blockedReason = blockedReason
+        self.ownership = ownership
     }
 }
 

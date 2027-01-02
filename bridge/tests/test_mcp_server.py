@@ -30,7 +30,12 @@ TOKEN = "mcp-test-token"
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("ALAS_RUNTIME_JSON", "ALAS_BRIDGE_PORT", "ALAS_BRIDGE_TOKEN"):
+    for key in (
+        "ALAS_RUNTIME_JSON",
+        "ALAS_SHELL_CONTROL_JSON",
+        "ALAS_BRIDGE_PORT",
+        "ALAS_BRIDGE_TOKEN",
+    ):
         monkeypatch.delenv(key, raising=False)
 
 
@@ -594,6 +599,10 @@ def test_tools_catalogue() -> None:
         "alas_notify",
         "alas_logs",
         "alas_schema",
+        "alas_emulators",
+        "alas_emulator_start",
+        "alas_emulator_stop",
+        "alas_emulator_restart",
     ]
     by_name = {tool["name"]: tool for tool in mcp.TOOLS}
     for tool in mcp.TOOLS:
@@ -608,6 +617,10 @@ def test_tools_catalogue() -> None:
     assert by_name["alas_notify"]["inputSchema"]["required"] == ["content"]
     assert by_name["alas_logs"]["inputSchema"]["required"] == ["name"]
     assert by_name["alas_schema"]["inputSchema"]["required"] == []
+    assert by_name["alas_emulators"]["inputSchema"]["required"] == []
+    assert by_name["alas_emulator_start"]["inputSchema"]["required"] == ["avd"]
+    assert by_name["alas_emulator_stop"]["inputSchema"]["required"] == ["avd"]
+    assert by_name["alas_emulator_restart"]["inputSchema"]["required"] == ["avd"]
     assert "func" in by_name["alas_scheduler_start"]["inputSchema"]["properties"]
     assert by_name["alas_logs"]["inputSchema"]["properties"]["limit"]["minimum"] == 1
     assert by_name["alas_logs"]["inputSchema"]["properties"]["limit"]["maximum"] == 500
@@ -851,7 +864,14 @@ def test_handle_tools_list() -> None:
     assert resp is not None
     assert resp["id"] == 3
     assert resp["result"] == {"tools": mcp.TOOLS}
-    assert len(resp["result"]["tools"]) == 8
+    names = {tool["name"] for tool in resp["result"]["tools"]}
+    assert len(resp["result"]["tools"]) == 12
+    assert {
+        "alas_emulators",
+        "alas_emulator_start",
+        "alas_emulator_stop",
+        "alas_emulator_restart",
+    }.issubset(names)
 
 
 def test_handle_tools_call_validation_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1061,7 +1081,7 @@ def test_main_stdio_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     }
     assert lines[1] == {"jsonrpc": "2.0", "id": 1, "result": {}}
     assert lines[2]["id"] == 2
-    assert len(lines[2]["result"]["tools"]) == 8
+    assert len(lines[2]["result"]["tools"]) == 12
     assert lines[3] == {
         "jsonrpc": "2.0",
         "id": 3,
@@ -1089,17 +1109,40 @@ def test_main_passes_cli_options(monkeypatch: pytest.MonkeyPatch) -> None:
 
     rc, lines, _ = _run_main(
         monkeypatch,
-        ["--runtime-json", "/tmp/x/runtime.json", "--port", "9999", "--http-timeout", "3.5"],
+        [
+            "--runtime-json",
+            "/tmp/x/runtime.json",
+            "--shell-control-json",
+            "/tmp/x/shell_control.json",
+            "--port",
+            "9999",
+            "--http-timeout",
+            "3.5",
+        ],
         ping,
     )
     assert rc == 0
-    assert created == [{"runtime_json": "/tmp/x/runtime.json", "port_override": 9999, "http_timeout": 3.5}]
+    assert created == [
+        {
+            "runtime_json": "/tmp/x/runtime.json",
+            "shell_control_json": "/tmp/x/shell_control.json",
+            "port_override": 9999,
+            "http_timeout": 3.5,
+        }
+    ]
     assert lines == [{"jsonrpc": "2.0", "id": 1, "result": {"fake": True}}]
 
     created.clear()
     rc, lines, _ = _run_main(monkeypatch, [], ping)
     assert rc == 0
-    assert created == [{"runtime_json": None, "port_override": None, "http_timeout": mcp.DEFAULT_TIMEOUT}]
+    assert created == [
+        {
+            "runtime_json": None,
+            "shell_control_json": None,
+            "port_override": None,
+            "http_timeout": mcp.DEFAULT_TIMEOUT,
+        }
+    ]
     assert lines[0]["id"] == 1
 
 
@@ -1213,3 +1256,175 @@ def test_mcp_against_live_bridge_auth_failure_and_missing_runtime(
     is_error, text = _tool_call(missing_server, "alas_logs", {"name": "alas"})
     assert is_error is True
     assert text.startswith("bridge bearer token unavailable (runtime config not found:")
+
+
+# ---------------------------------------------------------------------------
+# Launcher shell_control.sock + MCP emulator tools
+# ---------------------------------------------------------------------------
+
+
+def test_shell_control_json_path_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rt = tmp_path / "state" / "runtime.json"
+    assert mcp.shell_control_json_path(runtime_path=rt) == tmp_path / "state" / "shell_control.json"
+    env_path = tmp_path / "env-control.json"
+    monkeypatch.setenv("ALAS_SHELL_CONTROL_JSON", f"  {env_path}  ")
+    assert mcp.shell_control_json_path(runtime_path=rt) == env_path
+    explicit = tmp_path / "explicit-control.json"
+    assert mcp.shell_control_json_path(explicit, runtime_path=rt) == explicit
+
+
+def test_resolve_shell_control_validation(tmp_path: Path) -> None:
+    good = _write_runtime(
+        tmp_path / "shell_control.json",
+        {"socket": "/tmp/alas.sock", "token": "  tok  ", "pid": 123},
+    )
+    ep = mcp.resolve_shell_control(good)
+    assert ep == mcp.ShellControlEndpoint(socket_path="/tmp/alas.sock", token="tok")
+
+    missing = tmp_path / "missing.json"
+    with pytest.raises(mcp.RuntimeConfigError, match="launcher control config not found"):
+        mcp.resolve_shell_control(missing)
+
+    bad_json = _write_runtime(tmp_path / "bad.json", "{nope")
+    with pytest.raises(mcp.RuntimeConfigError, match="is not valid JSON"):
+        mcp.resolve_shell_control(bad_json)
+
+    not_obj = _write_runtime(tmp_path / "arr.json", "[1]")
+    with pytest.raises(mcp.RuntimeConfigError, match="must be a JSON object"):
+        mcp.resolve_shell_control(not_obj)
+
+    incomplete = _write_runtime(tmp_path / "inc.json", {"socket": "/tmp/a.sock"})
+    with pytest.raises(mcp.RuntimeConfigError, match="missing 'socket' or 'token'"):
+        mcp.resolve_shell_control(incomplete)
+
+
+def test_call_tool_emulators_validation_and_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded: list[tuple[str, dict[str, Any] | None, float | None]] = []
+
+    def fake_call_shell(
+        self: mcp.McpServer,
+        action: str,
+        params: dict[str, Any] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> tuple[bool, str]:
+        recorded.append((action, params, timeout))
+        return True, '{"ok": true}'
+
+    monkeypatch.setattr(mcp.McpServer, "_call_shell", fake_call_shell)
+    server = mcp.McpServer(runtime_json="/nonexistent/runtime.json", http_timeout=3.5)
+
+    assert server.call_tool("alas_emulators", {}) == (True, '{"ok": true}')
+    assert recorded[-1] == ("emulators.list", None, 3.5)
+
+    assert server.call_tool("alas_emulator_start", {"avd": " Azurelane "}) == (True, '{"ok": true}')
+    assert recorded[-1] == ("emulators.start", {"avd": "Azurelane"}, None)
+
+    assert server.call_tool(
+        "alas_emulator_start", {"avd": "Azurelane", "headless": True}
+    ) == (True, '{"ok": true}')
+    assert recorded[-1] == ("emulators.start", {"avd": "Azurelane", "headless": True}, None)
+
+    assert server.call_tool("alas_emulator_stop", {"avd": "Azurelane"}) == (True, '{"ok": true}')
+    assert recorded[-1] == ("emulators.stop", {"avd": "Azurelane"}, None)
+
+    assert server.call_tool(
+        "alas_emulator_restart", {"avd": "Azurelane", "headless": False}
+    ) == (True, '{"ok": true}')
+    assert recorded[-1] == ("emulators.restart", {"avd": "Azurelane", "headless": False}, None)
+
+    for tool in ("alas_emulator_start", "alas_emulator_stop", "alas_emulator_restart"):
+        assert server.call_tool(tool, {}) == (False, "missing required argument: avd")
+        assert server.call_tool(tool, {"avd": "  "}) == (False, "missing required argument: avd")
+
+    for tool in ("alas_emulator_start", "alas_emulator_restart"):
+        assert server.call_tool(tool, {"avd": "Azurelane", "headless": "yes"}) == (
+            False,
+            "invalid argument: headless must be a boolean",
+        )
+
+
+def test_mcp_emulator_tools_against_live_unix_socket(tmp_path: Path) -> None:
+    import socket as _socket
+    import threading
+    import uuid
+
+    sock_path = f"/tmp/alas-mcp-{uuid.uuid4().hex[:8]}.sock"
+    seen: list[dict[str, Any]] = []
+    srv = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    srv.bind(sock_path)
+    srv.listen(4)
+
+    def serve() -> None:
+        for _ in range(3):
+            conn, _ = srv.accept()
+            with conn:
+                raw = conn.recv(4096).decode("utf-8").strip()
+                req = json.loads(raw)
+                seen.append(req)
+                if req.get("token") != "shell-secret":
+                    resp = {"ok": False, "error": "unauthorized", "message": "invalid control token"}
+                elif req.get("action") == "emulators.list":
+                    resp = {
+                        "ok": True,
+                        "data": {
+                            "tier": "manual",
+                            "avds": [{"name": "Azurelane", "ownership": "external"}],
+                        },
+                    }
+                else:
+                    resp = {"ok": True, "data": {"avd": req.get("avd"), "pid": 4321}}
+                conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        state_dir = tmp_path / "state"
+        rt_path = _write_runtime(state_dir / "runtime.json", {"port": 22267, "token": "bridge-tok"})
+        _write_runtime(
+            state_dir / "shell_control.json",
+            {"socket": sock_path, "token": "shell-secret", "pid": os.getpid()},
+        )
+        server = mcp.McpServer(runtime_json=rt_path)
+
+        is_error, text = _tool_call(server, "alas_emulators", {})
+        assert is_error is False
+        assert json.loads(text)["avds"][0]["ownership"] == "external"
+
+        is_error, text = _tool_call(
+            server, "alas_emulator_restart", {"avd": "Azurelane", "headless": True}
+        )
+        assert is_error is False
+        assert json.loads(text) == {"avd": "Azurelane", "pid": 4321}
+        assert seen[-1] == {
+            "token": "shell-secret",
+            "action": "emulators.restart",
+            "avd": "Azurelane",
+            "headless": True,
+        }
+
+        # Bad token in shell_control.json is surfaced as tool error.
+        _write_runtime(
+            state_dir / "shell_control.json",
+            {"socket": sock_path, "token": "wrong", "pid": os.getpid()},
+        )
+        is_error, text = _tool_call(server, "alas_emulators", {})
+        assert is_error is True
+        assert "unauthorized" in text
+    finally:
+        thread.join(timeout=2.0)
+        srv.close()
+        if os.path.exists(sock_path):
+            os.unlink(sock_path)
+
+    # Missing socket reports a clear launcher-not-running error.
+    ok, msg = mcp.unix_json(
+        mcp.ShellControlEndpoint(socket_path=sock_path, token="t"),
+        "emulators.list",
+    )
+    assert ok is False
+    assert "launcher control socket not found" in str(msg)

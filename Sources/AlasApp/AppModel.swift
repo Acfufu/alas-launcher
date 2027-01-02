@@ -210,6 +210,7 @@ final class AppModel {
     @ObservationIgnored let settingsBox: LiveSettingsBox
     @ObservationIgnored let relayRouter: RelayRouter
     @ObservationIgnored let emulatorFleet: EmulatorFleet
+    @ObservationIgnored let shellControlServer: ShellControlServer
     @ObservationIgnored let screenCapture: EmulatorScreenCapture
     @ObservationIgnored let logRetention: LogRetentionService
     @ObservationIgnored let notificationPresenter: SystemNotificationPresenter
@@ -218,6 +219,8 @@ final class AppModel {
     @ObservationIgnored var fleetEventTask: Task<Void, Never>?
     @ObservationIgnored var fleetRefreshTask: Task<Void, Never>?
     @ObservationIgnored var screenCaptureTask: Task<Void, Never>?
+    @ObservationIgnored var recoveryTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var schedulerRecoveryTracker = SchedulerRecoveryTracker()
     @ObservationIgnored var phase2Started = false
     var fleetSnapshot: FleetSnapshot?
     var fleetActionError: String?
@@ -310,6 +313,7 @@ final class AppModel {
             paths: paths,
             settingsProvider: { box.get() }
         )
+        self.shellControlServer = ShellControlServer(paths: paths)
         self.screenCapture = EmulatorScreenCapture(environment: emulatorEnvironment)
         self.logRetention = LogRetentionService(
             paths: paths,
@@ -877,6 +881,29 @@ final class AppModel {
         let name = event.instance ?? selectedInstance
         let state = event.state ?? 2
         let alive = event.alive ?? false
+        let existingInstance = instances.first(where: { $0.name == name })
+        let existingForName = schedulerByInstance[name]
+        let previousAlive = existingInstance?.alive ?? existingForName?.alive ?? false
+        let previousState = existingInstance?.state ?? existingForName?.state ?? 2
+        let resolvedMod = event.mod ?? existingInstance?.mod ?? existingForName?.mod
+        let resolvedRunningFunc = event.runningFunc ?? existingInstance?.runningFunc ?? existingForName?.runningFunc
+        let isMainLoop = Self.isMainLoopFunction(resolvedRunningFunc, mod: resolvedMod)
+
+        schedulerRecoveryTracker.recordStatusTransition(
+            instance: name,
+            previousAlive: previousAlive,
+            previousState: previousState,
+            newAlive: alive,
+            newState: state,
+            isMainLoop: isMainLoop,
+            now: Date()
+        )
+        if !alive && state == 3 && (previousAlive || previousState == 1) {
+            Task { [weak self] in
+                await self?.emulatorFleet.pollSelfHealNow()
+            }
+        }
+
         if let index = instances.firstIndex(where: { $0.name == name }) {
             let old = instances[index]
             instances[index] = InstanceSummary(
@@ -899,10 +926,9 @@ final class AppModel {
                 pid: event.pid
             ))
         }
-        let existingForName = schedulerByInstance[name]
         let updatedSnapshot = SchedulerSnapshot(
             name: name,
-            mod: event.mod ?? existingForName?.mod ?? instances.first(where: { $0.name == name })?.mod,
+            mod: resolvedMod,
             alive: alive,
             state: state,
             runningFunc: event.runningFunc,
@@ -1130,6 +1156,7 @@ final class AppModel {
         schedulerActionBusy = true
         lastActionError = nil
         defer { schedulerActionBusy = false }
+        schedulerRecoveryTracker.markManualStart(instance: selectedInstance)
         do {
             _ = try await client.startInstance(name: selectedInstance, function: "scheduler")
             await refreshAfterAction()
@@ -1160,6 +1187,7 @@ final class AppModel {
         schedulerActionBusy = true
         lastActionError = nil
         defer { schedulerActionBusy = false }
+        schedulerRecoveryTracker.markManualStop(instance: selectedInstance)
         do {
             _ = try await client.stopInstance(name: selectedInstance, function: nil)
             await refreshAfterAction()

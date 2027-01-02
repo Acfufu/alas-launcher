@@ -17,8 +17,8 @@
 - **原生界面**：SwiftUI + AppKit 主窗口、独立设置窗、`MenuBarExtra` 菜单栏浮窗；关闭主窗口后可退为菜单栏进程（隐藏 Dock 图标），桥接或调度器活跃时通过 `ProcessInfo` 活动抑制 App Nap。
 - **受管运行环境**：`.app` 包只读；按 `python-env/uv.lock` 用 `uv` 在用户数据目录创建 venv，自动克隆 `LmeSzinc/master` 并叠加补丁队列，通过 `runtime/` 符号链接投影提供 ALAS 运行环境，应用内可更新。
 - **补丁序列（patch series）与无缝回滚**：上游改动收敛为一个带钉住基线提交（base commit）的补丁序列，每次同步在未修改的上游源码上按序三方合并应用（3-way apply）并跑导入冒烟（smoke test）；每日上游金丝雀（canary）探测漂移；任一步失败按最后好补丁束快照无缝回滚（seamless rollback）；每个补丁在清单中记录上游采纳状态（Forwarded / Applied-Upstream）。
-- **模拟器舰队管理**：扫描 AVD、查看/启停模拟器（窗口 / 无头、可选快捷模式切换）、固定 MoltenVK ICD、检测 MaaEnd 互斥；可选自愈档位（崩溃自动重启、300 秒内连续崩溃熔断）。另有空闲自动重启档位（关闭 / 保守 / 标准 / 积极，默认标准）：无头 AVD 在静默窗内按档位自动重启（保守＝运行满 6 小时；标准＝累计 ALAS 活跃满 60 分钟；积极＝累计活跃满 30 分钟；标准与积极均保留 6 小时兜底）。
-- **通知、MCP 与 OCR**：本地系统通知 + OnePush 中继；本地 stdio MCP Server（8 个工具）；OCR 后端可选 CPU（默认）或 ANE/CoreML。
+- **模拟器舰队管理**：扫描 AVD、查看/启停/重启模拟器（窗口 / 无头、可选快捷模式切换）、固定 MoltenVK ICD、检测 MaaEnd 互斥，并在全档位持续被动监测模拟器异常退出/卡死；持久化记录 Alas 托管 PID，标出外部启动的模拟器（支持一键接管重启与空闲窗自动接管）。可选自愈档位（崩溃自动重启、300 秒内连续崩溃熔断，并在模拟器启动就绪后自动拉回同期异常退出的 ALAS 调度器）。另有空闲自动重启档位（关闭 / 保守 / 标准 / 积极，默认标准）：无头 AVD 在静默窗内按档位自动重启（保守＝运行满 6 小时；标准＝累计 ALAS 活跃满 60 分钟；积极＝累计活跃满 30 分钟；标准与积极均保留 6 小时兜底）。
+- **通知、MCP 与 OCR**：本地系统通知 + OnePush 中继；本地 stdio MCP Server（12 个工具：8 个桥接工具 + 4 个由 `Alas.app` 本地认证 Unix socket 托管的模拟器控制工具）；OCR 后端可选 CPU（默认）或 ANE/CoreML。
 - **运维与诊断**：日志终端与按天/容量清理策略、多实例配置管理、更新与回滚状态展示、诊断信息页。
 
 ## 快速开始
@@ -80,7 +80,7 @@ scripts/                  build_install_mac.sh、verify_patches.sh、
 | `~/Library/Application Support/Alas/venv/` | `uv` 管理的 Python 环境 |
 | `~/Library/Application Support/Alas/config/` | `alas.json` 与多实例配置 |
 | `~/Library/Application Support/Alas/models/` | OCR 权重（64 MB ONNX + ANE） |
-| `~/Library/Application Support/Alas/state/` | `settings.json`、`runtime.json`、`sync_state.json`、`last_failure.json`、`last_good_patch_bundle/` |
+| `~/Library/Application Support/Alas/state/` | `settings.json`、`runtime.json`、`shell_control.json` / `shell_control.sock`、`emulator_ownership.json`、`sync_state.json`、`last_failure.json`、`last_good_patch_bundle/` |
 | `~/Library/Application Support/Alas/runtime/` | 桥接工作目录投影（config/logs/upstream 符号链接） |
 | `~/Library/Logs/Alas/` | 日期日志 `YYYY-MM-DD_<instance>.txt`、`error/<ts>/`、`bridge.log` 与 `shell.log`（壳日志，5 MB × 3 轮转） |
 
@@ -157,7 +157,7 @@ Bridge 的 OpenAPI 契约由 `bridge/tests/test_openapi_contract.py` 对照 `bri
 
 ## MCP Server
 
-本地 stdio MCP Server 位于 `/Applications/Alas.app/Contents/Resources/mcp/mcp_server.py`（无第三方依赖，Python 3.11+）。在「设置 → MCP 与诊断」可复制客户端 JSON 配置；服务端从 `state/runtime.json` 读取端口与 bearer token，调用本机 `127.0.0.1/api/v1`。提供工具：`alas_health`、`alas_instances`、`alas_scheduler_status`、`alas_scheduler_start`、`alas_scheduler_stop`、`alas_notify`、`alas_logs`、`alas_schema`。
+本地 stdio MCP Server 位于 `/Applications/Alas.app/Contents/Resources/mcp/mcp_server.py`（无第三方依赖，Python 3.11+）。在「设置 → MCP 与诊断」可复制客户端 JSON 配置；服务端从 `state/runtime.json` 读取端口与 bearer token 调用本机 `127.0.0.1/api/v1`，并自动发现同目录的 `state/shell_control.json` / `shell_control.sock`（0600 权限 + 同 UID + bearer token 校验）将模拟器控制转发给 `Alas.app` 执行。提供 12 个工具：`alas_health`、`alas_instances`、`alas_scheduler_status`、`alas_scheduler_start`、`alas_scheduler_stop`、`alas_notify`、`alas_logs`、`alas_schema`、`alas_emulators`、`alas_emulator_start`、`alas_emulator_stop`、`alas_emulator_restart`。
 
 ## 回滚手册
 

@@ -180,6 +180,30 @@ public enum DesignMath {
         max(minimum, outer - inset)
     }
 
+    /// Computes a balanced column count for an adaptive card grid so small item
+    /// counts fill the row and 4 items prefer a 2×2 grid over an awkward 3+1 row.
+    public static func adaptiveColumnCount(
+        itemCount: Int,
+        availableWidth: Double,
+        minimumItemWidth: Double,
+        spacing: Double
+    ) -> Int {
+        guard itemCount > 1,
+              availableWidth.isFinite, availableWidth > 0,
+              minimumItemWidth.isFinite, minimumItemWidth > 0,
+              spacing.isFinite, spacing >= 0 else {
+            return 1
+        }
+        let maxFit = max(1, Int(floor((availableWidth + spacing) / (minimumItemWidth + spacing))))
+        if itemCount <= maxFit {
+            return itemCount
+        }
+        if itemCount == 4 && maxFit == 3 {
+            return 2
+        }
+        return maxFit
+    }
+
     /// Effective card veil alpha over the single window backdrop (no double blur).
     public static func cardVeilAlpha(
         isDark: Bool,

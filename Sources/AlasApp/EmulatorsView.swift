@@ -210,6 +210,17 @@ struct EmulatorsView: View {
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
                     Spacer()
+                    if avd.running && avd.ownership == .external {
+                        AlasStatusBadge(
+                            String(localized: LocalizedStringResource("External", locale: locale)),
+                            tone: .warning,
+                            symbol: "exclamationmark.triangle.fill"
+                        )
+                        .help(String(localized: LocalizedStringResource(
+                            "Started outside Alas — quitting its launcher may stop this emulator",
+                            locale: locale
+                        )))
+                    }
                     AlasStatusBadge(
                         avd.running
                             ? String(localized: LocalizedStringResource("Running", locale: locale))
@@ -251,6 +262,21 @@ struct EmulatorsView: View {
                             .controlSize(.small)
                             .disabled(!canStop(avd))
                             .help("Graceful stop via adb emu kill")
+
+                            if avd.ownership == .external {
+                                Button {
+                                    Task { await model.restartEmulator(avd: avd.name) }
+                                } label: {
+                                    Label("Take over", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                .buttonStyle(.glass)
+                                .controlSize(.small)
+                                .disabled(!canTakeOver(avd))
+                                .help(String(localized: LocalizedStringResource(
+                                    "Stop and relaunch \(avd.name) under Alas ownership",
+                                    locale: locale
+                                )))
+                            }
 
                             Button {
                                 Task {
@@ -470,6 +496,13 @@ struct EmulatorsView: View {
     private func canStop(_ avd: AvdStatus) -> Bool {
         tier.allowsManualControl
             && avd.running
+            && model.fleetActionInFlight == nil
+    }
+
+    private func canTakeOver(_ avd: AvdStatus) -> Bool {
+        tier.allowsManualControl
+            && avd.running
+            && avd.blockedReason == nil
             && model.fleetActionInFlight == nil
     }
 

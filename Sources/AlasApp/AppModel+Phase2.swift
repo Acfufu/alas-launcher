@@ -93,6 +93,7 @@ extension AppModel {
         startEmulatorMonitoring()
         Task { [weak self] in
             guard let self else { return }
+            await self.startShellControlServer()
             await self.syncSelfHealWithTier()
             await self.logRetention.start()
             await self.refreshNotificationAuthorization(requestIfNeeded: self.settings.notifyEnabled)
@@ -110,11 +111,42 @@ extension AppModel {
         fleetRefreshTask = nil
         screenCaptureTask?.cancel()
         screenCaptureTask = nil
+        for task in recoveryTasks.values {
+            task.cancel()
+        }
+        recoveryTasks.removeAll()
         phase2Started = false
         Task { [weak self] in
+            await self?.shellControlServer.stop()
             await self?.emulatorFleet.stopSelfHeal()
             await self?.logRetention.stop()
             await self?.screenCapture.stop()
+        }
+    }
+
+    private func startShellControlServer() async {
+        let fleet = self.emulatorFleet
+        let capture = self.screenCapture
+        let syncSnapshot: @Sendable (FleetSnapshot) async -> Void = { @MainActor [weak self] snapshot in
+            guard let self else { return }
+            self.fleetSnapshot = snapshot
+            await self.reconcileScreenPreview(with: snapshot)
+        }
+        do {
+            _ = try await shellControlServer.start { request in
+                await ShellControlDispatcher.handle(
+                    request,
+                    fleet: fleet,
+                    onBeforeMutate: { avd in
+                        await capture.invalidate(avd: avd)
+                    },
+                    onAfterMutate: syncSnapshot
+                )
+            }
+        } catch {
+            ShellLog.shared.warning(.lifecycle, "shell control server failed to start", fields: [
+                "error": Self.describe(error),
+            ])
         }
     }
 
@@ -172,17 +204,13 @@ extension AppModel {
         await reconcileScreenPreview(with: snapshot)
     }
 
-    /// Start or stop the self-heal poller strictly according to the persisted
-    /// control tier: it may only run when `tier == selfheal`.
+    /// Keep the 15s emulator monitor running on EVERY tier so passive
+    /// `died`/`stuck` detection and notifications always work; auto-revive
+    /// itself remains strictly gated by `tier == .selfheal` inside
+    /// `EmulatorFleet`. `selfHealActive` reflects whether auto-revive is on.
     func syncSelfHealWithTier() async {
-        let tier = ControlTier(settings.emulatorControlTier)
-        if tier == .selfheal {
-            await emulatorFleet.startSelfHeal()
-            selfHealActive = true
-        } else {
-            await emulatorFleet.stopSelfHeal()
-            selfHealActive = false
-        }
+        await emulatorFleet.startSelfHeal()
+        selfHealActive = ControlTier(settings.emulatorControlTier) == .selfheal
     }
 
     func startEmulator(avd: String, headless: Bool) async {
@@ -238,12 +266,32 @@ extension AppModel {
         await refreshFleet()
     }
 
+    /// Gracefully stop and relaunch an AVD under Alas ownership (used for
+    /// one-click takeover of externally-started emulators or manual restart).
+    func restartEmulator(avd: String, headless: Bool? = nil) async {
+        guard fleetActionInFlight == nil else { return }
+        fleetActionInFlight = avd
+        fleetActionError = nil
+        defer { fleetActionInFlight = nil }
+        await screenCapture.invalidate(avd: avd)
+        do {
+            _ = try await emulatorFleet.restart(avd: avd, headless: headless)
+        } catch {
+            fleetActionError = String(localized: LocalizedStringResource("Restart \(avd) failed: \(Self.describe(error))",
+                locale: appLocale
+            ))
+        }
+        await refreshFleet()
+    }
+
     private func handleFleetEvent(_ event: EmuEvent) async {
         lastFleetEvent = event
         switch event.incident {
         case .died, .crashHalt, .idleRestarted:
             await screenCapture.invalidate(avd: event.avd)
-        case .crashRevived, .stuck:
+        case .crashRevived:
+            schedulePostReviveRecovery(for: event.avd)
+        case .stuck:
             break
         }
         let fields = ["avd": event.avd, "incident": event.incident.rawValue]
@@ -258,6 +306,65 @@ extension AppModel {
         let intents = await notificationHub.handleEmulatorEvent(event, settings: settings)
         if !intents.isEmpty {
             await relayIfEnabled(intents)
+        }
+    }
+
+    /// After `EmulatorFleet` revives a crashed AVD under `.selfheal`, wait for
+    /// Android `sys.boot_completed=1`, then auto-restart any ALAS main-loop
+    /// instance that just exited with an error while bound to that AVD.
+    private func schedulePostReviveRecovery(for avd: String) {
+        recoveryTasks[avd]?.cancel()
+        recoveryTasks[avd] = Task { [weak self] in
+            guard let self else { return }
+            defer { self.recoveryTasks.removeValue(forKey: avd) }
+            let booted = await self.emulatorFleet.waitForBootCompleted(avd: avd, timeout: 60, pollInterval: 1.0)
+            if Task.isCancelled { return }
+            guard booted else {
+                ShellLog.shared.warning(.lifecycle, "post-revive scheduler recovery skipped: boot timeout", fields: [
+                    "avd": avd,
+                ])
+                return
+            }
+            await self.refreshFleet()
+            await self.refreshInstances()
+            if Task.isCancelled { return }
+            guard let client = self.client else { return }
+
+            let avdSerial = self.fleetSnapshot?.avds.first(where: { $0.name == avd })?.serial
+            var instanceSerials: [String: String] = [:]
+            for instance in self.instances where !instance.alive && instance.state == 3 {
+                if let response = try? await client.getConfig(instance: instance.name),
+                   let serial = response.config["Alas"]?["Emulator"]?["Serial"]?.stringValue {
+                    instanceSerials[instance.name] = serial
+                }
+            }
+            let tier = ControlTier(self.settings.emulatorControlTier)
+            let targets = self.schedulerRecoveryTracker.instancesToRestart(
+                revivedAVD: avd,
+                avdSerial: avdSerial,
+                instances: self.instances,
+                instanceSerials: instanceSerials,
+                tier: tier,
+                now: Date()
+            )
+            guard !targets.isEmpty else { return }
+            for name in targets {
+                if Task.isCancelled { break }
+                do {
+                    _ = try await client.startInstance(name: name, function: "scheduler")
+                    ShellLog.shared.info(.lifecycle, "scheduler auto-restarted after emulator revive", fields: [
+                        "avd": avd,
+                        "instance": name,
+                    ])
+                } catch {
+                    ShellLog.shared.warning(.lifecycle, "scheduler auto-restart failed", fields: [
+                        "avd": avd,
+                        "instance": name,
+                        "error": Self.describe(error),
+                    ])
+                }
+            }
+            await self.refreshAll()
         }
     }
 
@@ -289,7 +396,7 @@ extension AppModel {
         }
         idleQuietStreak += 1
         guard idleQuietStreak >= EmulatorIdlePolicy.requiredQuietTicks else { return }
-        let candidates = await emulatorFleet.idleRestartCandidates()
+        let candidates = await emulatorFleet.idleRestartCandidates(includeExternal: true)
         guard !candidates.isEmpty else { return }
         idleQuietStreak = 0
         for avd in candidates where !idleRestartBlockedAVDs.contains(avd) {
