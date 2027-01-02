@@ -6,7 +6,6 @@ struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.alasTheme) private var theme
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -393,7 +392,8 @@ struct MenuBarView: View {
 
                 Button {
                     model.presentPreferences()
-                    openSettings()
+                    openWindow(id: "settings")
+                    NSApp.activate()
                 } label: {
                     HStack {
                         Label("Settings…", systemImage: "gearshape")

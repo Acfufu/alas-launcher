@@ -4,6 +4,7 @@ import AlasCore
 @main
 struct AlasApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @State private var model = AppModel.shared
 
     var body: some Scene {
@@ -29,18 +30,27 @@ struct AlasApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Settings {
+        Window("Settings", id: "settings") {
             SettingsView()
                 .environment(model)
                 .environment(\.locale, model.appLocale)
                 .alasThemed(model.settings)
         }
+        .defaultSize(width: 820, height: 600)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 
     @CommandsBuilder
     private var appCommands: some Commands {
         let locale = model.appLocale
         CommandGroup(replacing: .newItem) {}
+        CommandGroup(replacing: .appSettings) {
+            Button(String(localized: LocalizedStringResource("Settings…", locale: locale))) {
+                openSettingsWindow()
+            }
+            .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(replacing: .appTermination) {
             Button(String(localized: LocalizedStringResource("Quit Alas", locale: locale))) {
                 model.confirmAndQuit()
@@ -119,6 +129,12 @@ struct AlasApp: App {
             }
         }
         #endif
+    }
+
+    private func openSettingsWindow() {
+        model.presentPreferences()
+        openWindow(id: "settings")
+        NSApp.activate()
     }
 }
 

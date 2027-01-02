@@ -162,9 +162,12 @@ struct SettingsKeyValueRow: View {
     }
 }
 
-// MARK: - SettingsView (Sidebar Navigation + Live Search + Translucent Backdrop)
+// MARK: - SettingsView (Fixed Sidebar Split + Live Search + Translucent Backdrop)
 
 struct SettingsView: View {
+    private static let sidebarWidth: CGFloat = 215
+    private static let headerHeight: CGFloat = 34
+
     @Environment(AppModel.self) private var model
     @Environment(\.alasTheme) private var theme
     @Environment(\.locale) private var locale
@@ -177,66 +180,64 @@ struct SettingsView: View {
         SettingsCategory.allCases.filter { $0.matches(searchQuery, locale: locale) }
     }
 
-    var body: some View {
-        NavigationSplitView {
-            VStack(spacing: 8) {
-                searchBar
-                    .padding(.horizontal, 10)
-                    .padding(.top, 8)
+    private var activeCategory: SettingsCategory {
+        selectedCategory ?? visibleCategories.first ?? .general
+    }
 
-                List(selection: $selectedCategory) {
-                    ForEach(visibleCategories) { category in
-                        Label(category.title(locale: locale), systemImage: category.symbol)
-                            .tag(category)
-                    }
-                }
-                .listStyle(.sidebar)
-            }
-            .navigationSplitViewColumnWidth(min: 195, ideal: 215, max: 250)
-        } detail: {
-            ZStack {
-                AlasBackdropView()
-                    .ignoresSafeArea()
+    private var activeCategoryTitle: String {
+        activeCategory.title(locale: locale)
+    }
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        detailPage
-                    }
-                    .padding(20)
-                    .frame(maxWidth: 740, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .scrollEdgeEffectStyle(.soft, for: .top)
-            }
+    private var sidebarBackdropTint: Color {
+        if !theme.isTranslucentBackdrop {
+            return theme.isDark
+                ? Color.white.opacity(0.03)
+                : Color.black.opacity(0.025)
         }
+        return theme.isDark
+            ? Color.black.opacity(0.16)
+            : Color.white.opacity(0.22)
+    }
+
+    var body: some View {
+        ZStack {
+            AlasBackdropView()
+                .ignoresSafeArea()
+
+            HStack(spacing: 0) {
+                sidebarPane
+                    .frame(width: Self.sidebarWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(sidebarBackdropTint)
+
+                Rectangle()
+                    .fill(theme.cardBorder)
+                    .frame(width: 1)
+
+                detailPane
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .ignoresSafeArea(.container, edges: .top)
+        }
+        .navigationTitle(activeCategoryTitle)
         .frame(minWidth: 760, minHeight: 540)
         .background(
             WindowAccessor { window in
                 settingsWindow = window
-                AlasWindowChromeConfigurator.apply(
-                    to: window,
-                    appearanceMode: model.settings.appearanceMode,
-                    material: model.settings.backgroundMaterial
-                )
+                configureSettingsWindow(window)
             }
         )
         .onChange(of: model.settings.appearanceMode) { _, _ in
-            if let settingsWindow {
-                AlasWindowChromeConfigurator.apply(
-                    to: settingsWindow,
-                    appearanceMode: model.settings.appearanceMode,
-                    material: model.settings.backgroundMaterial
-                )
-            }
+            if let settingsWindow { configureSettingsWindow(settingsWindow) }
         }
         .onChange(of: model.settings.backgroundMaterial) { _, _ in
-            if let settingsWindow {
-                AlasWindowChromeConfigurator.apply(
-                    to: settingsWindow,
-                    appearanceMode: model.settings.appearanceMode,
-                    material: model.settings.backgroundMaterial
-                )
-            }
+            if let settingsWindow { configureSettingsWindow(settingsWindow) }
+        }
+        .onChange(of: activeCategory) { _, _ in
+            settingsWindow?.title = activeCategoryTitle
+        }
+        .onChange(of: locale) { _, _ in
+            settingsWindow?.title = activeCategoryTitle
         }
         .onChange(of: searchQuery) { _, _ in
             if let current = selectedCategory, !visibleCategories.contains(current) {
@@ -244,6 +245,75 @@ struct SettingsView: View {
             } else if selectedCategory == nil {
                 selectedCategory = visibleCategories.first
             }
+        }
+    }
+
+    private var sidebarPane: some View {
+        VStack(spacing: 8) {
+            Color.clear
+                .frame(height: Self.headerHeight)
+                .allowsHitTesting(false)
+
+            searchBar
+                .padding(.horizontal, 12)
+
+            List(selection: $selectedCategory) {
+                ForEach(visibleCategories) { category in
+                    Label(category.title(locale: locale), systemImage: category.symbol)
+                        .tag(category)
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+        }
+    }
+
+    private var detailPane: some View {
+        VStack(spacing: 0) {
+            Text(activeCategoryTitle)
+                .font(.headline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.headerHeight)
+                .allowsHitTesting(false)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    detailPage
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 740, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+        }
+    }
+
+    private func configureSettingsWindow(_ window: NSWindow) {
+        AlasWindowChromeConfigurator.apply(
+            to: window,
+            appearanceMode: model.settings.appearanceMode,
+            material: model.settings.backgroundMaterial
+        )
+        if window.titleVisibility != .hidden {
+            window.titleVisibility = .hidden
+        }
+        if window.toolbar != nil {
+            window.toolbar = nil
+        }
+        if window.minSize != NSSize(width: 760, height: 540) {
+            window.minSize = NSSize(width: 760, height: 540)
+        }
+        if window.frameAutosaveName != "AlasSettingsWindow" {
+            window.setFrameAutosaveName("AlasSettingsWindow")
+        }
+        if window.isReleasedWhenClosed {
+            window.isReleasedWhenClosed = false
+        }
+        if window.title != activeCategoryTitle {
+            window.title = activeCategoryTitle
         }
     }
 
@@ -275,7 +345,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var detailPage: some View {
-        switch selectedCategory ?? visibleCategories.first ?? .general {
+        switch activeCategory {
         case .general:
             generalPage
         case .appearance:

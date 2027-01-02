@@ -106,7 +106,11 @@ struct MainWindowView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 layoutSwitcherMenu
                 appearanceToggleButton
-                SettingsLink {
+                Button {
+                    model.presentPreferences()
+                    openWindow(id: "settings")
+                    NSApp.activate()
+                } label: {
                     Image(systemName: "gearshape")
                 }
                 .accessibilityLabel("Settings")
