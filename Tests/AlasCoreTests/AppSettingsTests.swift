@@ -13,6 +13,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(prod.autoUpdateUpstream)
         XCTAssertTrue(prod.closeToTray)
         XCTAssertTrue(prod.hideDockInBackground)
+        XCTAssertTrue(prod.showMenuBarIcon)
         XCTAssertEqual(prod.emulatorControlTier, .manual)
         XCTAssertFalse(prod.emulatorDefaultHeadless)
         XCTAssertFalse(prod.emulatorQuickSwitch)
@@ -79,6 +80,7 @@ final class AppSettingsTests: XCTestCase {
         settings.autoUpdateUpstream = false
         settings.closeToTray = false
         settings.hideDockInBackground = false
+        settings.showMenuBarIcon = false
         settings.emulatorControlTier = .selfheal
         settings.emulatorDefaultHeadless = true
         settings.emulatorQuickSwitch = true
@@ -129,7 +131,7 @@ final class AppSettingsTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let expectedKeys: Set<String> = [
             "language", "autoStartEngine", "launchAtLogin", "ocrBackend", "uvPath", "port",
-            "autoUpdateUpstream", "closeToTray", "hideDockInBackground", "emulatorControlTier",
+            "autoUpdateUpstream", "closeToTray", "hideDockInBackground", "showMenuBarIcon", "emulatorControlTier",
             "emulatorDefaultHeadless", "emulatorQuickSwitch", "emulatorIdleRestartMode",
             "logRetentionDays", "logSizeLimitGB",
             "notifyEnabled", "notifySchedulerDeath", "notifyTaskComplete", "notifyEmulatorEvents",
@@ -219,6 +221,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.logRetentionDays, 14)
         XCTAssertTrue(settings.notifyEnabled)
         XCTAssertTrue(settings.closeToTray)
+        XCTAssertTrue(settings.showMenuBarIcon)
         XCTAssertEqual(settings.emulatorDefaultHeadless, false)
         // Developer resources override is off unless explicitly enabled.
         XCTAssertFalse(settings.useDevResources)
@@ -226,12 +229,13 @@ final class AppSettingsTests: XCTestCase {
 
         // Wrong-typed developer fields fall back to defaults too.
         let badTypes = AppSettingsStore(fileURL: workspace.path("state/bad-types.json"), profile: .dev)
-        try writeFile(badTypes.fileURL, "{\"useDevResources\": \"yes\", \"devResourcesPath\": 42, \"notchIslandHoverEnabled\": \"nope\"}")
+        try writeFile(badTypes.fileURL, "{\"useDevResources\": \"yes\", \"devResourcesPath\": 42, \"notchIslandHoverEnabled\": \"nope\", \"showMenuBarIcon\": \"no\"}")
         let badResult = badTypes.loadResult()
         XCTAssertFalse(badResult.recoveredFromCorruption)
         XCTAssertFalse(badResult.settings.useDevResources)
         XCTAssertNil(badResult.settings.devResourcesPath)
         XCTAssertTrue(badResult.settings.notchIslandHoverEnabled)
+        XCTAssertTrue(badResult.settings.showMenuBarIcon)
 
         // Same partial file on the prod profile gets port 22267.
         let prodStore = AppSettingsStore(fileURL: workspace.path("state/prod-settings.json"), profile: .prod)

@@ -603,7 +603,13 @@ struct ControlCenterBentoView: View {
                 Text("Desktop Companions")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(theme.secondaryText)
-                HStack(spacing: 6) {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 6),
+                        GridItem(.flexible(), spacing: 6),
+                    ],
+                    spacing: 6
+                ) {
                     companionPill(
                         title: "HUD Pill",
                         symbol: "capsule",
@@ -624,6 +630,13 @@ struct ControlCenterBentoView: View {
                         isOn: model.settings.desktopWidgetEnabled
                     ) {
                         model.updateSettings { $0.desktopWidgetEnabled.toggle() }
+                    }
+                    companionPill(
+                        title: "Menu Bar",
+                        symbol: "menubar.rectangle",
+                        isOn: model.settings.showMenuBarIcon
+                    ) {
+                        model.updateSettings { $0.showMenuBarIcon.toggle() }
                     }
                 }
             }

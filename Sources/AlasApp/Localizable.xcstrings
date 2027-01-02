@@ -2993,6 +2993,28 @@
         }
       }
     },
+    "Dynamic Island is off. Reopen Alas from Applications or Spotlight to show the main window and access Settings.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dynamic Island はオフです。メニューバーアイコンを非表示にした後は、アプリケーションまたは Spotlight から Alas を再度開くとメインウインドウと設定にアクセスできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动岛当前已关闭。隐藏菜单栏图标后，可通过「应用程序」或聚焦搜索重新打开 Alas 以显示主窗口和设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靈動島目前為關閉狀態。隱藏選單列圖示後，可透過「應用程式」或 Spotlight 重新開啟 Alas 以顯示主視窗與設定。"
+          }
+        }
+      }
+    },
     "ERROR": {
       "localizations": {
         "ja": {
@@ -4639,6 +4661,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "隱藏即時畫面預覽"
+          }
+        }
+      }
+    },
+    "Hide the menu bar icon when using the Dynamic Island. Re-enable it in Settings via the Dynamic Island Control Center or by reopening Alas.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dynamic Island 使用時はメニューバーアイコンを非表示にできます。Dynamic Island のコントロールセンターから設定を開くか、Alas を再度開くことで再表示できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用灵动岛时可隐藏菜单栏图标。可通过灵动岛控制中心进入设置，或重新打开 Alas 来恢复显示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用靈動島時可隱藏選單列圖示。可透過靈動島控制中心進入設定，或重新開啟 Alas 來恢復顯示。"
           }
         }
       }
@@ -6333,6 +6377,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "手動檔位——允許啟動/停止"
+          }
+        }
+      }
+    },
+    "Menu Bar": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューバー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選單列"
           }
         }
       }
@@ -10139,6 +10205,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "顯示即時畫面預覽（1 fps，唯讀）"
+          }
+        }
+      }
+    },
+    "Show menu bar icon": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューバーアイコンを表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示菜单栏图标"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示選單列圖示"
           }
         }
       }

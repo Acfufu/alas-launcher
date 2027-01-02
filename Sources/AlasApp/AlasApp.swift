@@ -19,7 +19,13 @@ struct AlasApp: App {
         .windowToolbarStyle(.unified)
         .commands { appCommands }
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(
+            get: { model.settings.showMenuBarIcon },
+            set: { newValue in
+                guard model.settings.showMenuBarIcon != newValue else { return }
+                model.updateSettings { $0.showMenuBarIcon = newValue }
+            }
+        )) {
             MenuBarView()
                 .environment(model)
                 .environment(\.locale, model.appLocale)

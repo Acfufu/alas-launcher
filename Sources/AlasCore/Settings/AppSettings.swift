@@ -43,6 +43,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var closeToTray: Bool
     /// Hide the Dock icon while running in the background (`.accessory`).
     public var hideDockInBackground: Bool
+    /// Show the menu bar status item (`MenuBarExtra`).
+    public var showMenuBarIcon: Bool
     /// Emulator fleet control tier.
     public var emulatorControlTier: EmulatorControlTier
     /// Start emulators headless (`-no-window`) by default.
@@ -107,6 +109,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         autoUpdateUpstream: Bool = true,
         closeToTray: Bool = true,
         hideDockInBackground: Bool = true,
+        showMenuBarIcon: Bool = true,
         emulatorControlTier: EmulatorControlTier = .manual,
         emulatorDefaultHeadless: Bool = false,
         emulatorQuickSwitch: Bool = false,
@@ -142,6 +145,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.autoUpdateUpstream = autoUpdateUpstream
         self.closeToTray = closeToTray
         self.hideDockInBackground = hideDockInBackground
+        self.showMenuBarIcon = showMenuBarIcon
         self.emulatorControlTier = emulatorControlTier
         self.emulatorDefaultHeadless = emulatorDefaultHeadless
         self.emulatorQuickSwitch = emulatorQuickSwitch
@@ -187,6 +191,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         case autoUpdateUpstream
         case closeToTray
         case hideDockInBackground
+        case showMenuBarIcon
         case emulatorControlTier
         case emulatorDefaultHeadless
         case emulatorQuickSwitch
@@ -239,6 +244,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.autoUpdateUpstream = (try? container.decodeIfPresent(Bool.self, forKey: .autoUpdateUpstream)) ?? defaults.autoUpdateUpstream
         self.closeToTray = (try? container.decodeIfPresent(Bool.self, forKey: .closeToTray)) ?? defaults.closeToTray
         self.hideDockInBackground = (try? container.decodeIfPresent(Bool.self, forKey: .hideDockInBackground)) ?? defaults.hideDockInBackground
+        self.showMenuBarIcon = (try? container.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon)) ?? defaults.showMenuBarIcon
         self.emulatorControlTier = (try? container.decodeIfPresent(EmulatorControlTier.self, forKey: .emulatorControlTier)) ?? defaults.emulatorControlTier
         self.emulatorDefaultHeadless = (try? container.decodeIfPresent(Bool.self, forKey: .emulatorDefaultHeadless)) ?? defaults.emulatorDefaultHeadless
         self.emulatorQuickSwitch = (try? container.decodeIfPresent(Bool.self, forKey: .emulatorQuickSwitch)) ?? defaults.emulatorQuickSwitch

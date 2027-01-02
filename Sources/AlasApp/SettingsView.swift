@@ -42,7 +42,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var searchKeywords: String {
         switch self {
         case .general:
-            return "language chinese english japanese startup auto update tray dock profile 语言 启动 托盘 后台"
+            return "language chinese english japanese startup auto update tray dock menu bar menubar profile 语言 启动 托盘 后台 菜单栏"
         case .appearance:
             return "appearance light dark liquid glass frosted solid translucency opacity rim glint terminal floating pill notch island widget 外观 深色 浅色 液态玻璃 毛玻璃 纯色 通透度 微光 透明终端 悬浮胶囊 灵动岛 桌面微件"
         case .engine:
@@ -435,6 +435,29 @@ struct SettingsView: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                }
+                AlasSoftSeparator().padding(.vertical, 6)
+                SettingsControlRow(
+                    "Show menu bar icon",
+                    subtitle: "Hide the menu bar icon when using the Dynamic Island. Re-enable it in Settings via the Dynamic Island Control Center or by reopening Alas."
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { model.settings.showMenuBarIcon },
+                        set: { newValue in model.updateSettings { $0.showMenuBarIcon = newValue } }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+                if !model.settings.showMenuBarIcon && !model.settings.notchIslandHUDEnabled {
+                    AlasAlertBanner(
+                        symbol: "info.circle.fill",
+                        tone: .warning,
+                        message: String(localized: LocalizedStringResource(
+                            "Dynamic Island is off. Reopen Alas from Applications or Spotlight to show the main window and access Settings.",
+                            locale: locale
+                        ))
+                    )
+                    .padding(.top, 6)
                 }
             }
 
